@@ -15,8 +15,9 @@ if TYPE_CHECKING:
 
 _KEEP: Any = object()
 
-# What a box takes from the width its content can use (padding on both sides), in pixels at scale 1.
-BOX = 20.0
+# What a box takes from the width its content can use (padding on both sides and the icon column
+# its labels keep), in pixels at scale 1.
+BOX = 36.0
 # What a collapsible sub-panel indents its body by, in pixels at scale 1.
 SUBPANEL = 12.0
 

@@ -187,6 +187,12 @@ class Session:
             content += "\n\nCurrent program:\n" + edit_of.program
         self.answers.append(answer)
         answer.request = content
+        endpoint = preferences.get().endpoint()
+        if not endpoint.api_key and preferences.needs_key():
+            answer.error = llm.NO_KEY
+            answer.streaming = False
+            answer.mark_dirty()
+            return answer
         messages = [{"role": "system", "content": engine.system_prompt(edit_mode=edit_of is not None)}]
         messages += self.prompt_history[-6:]
         messages.append({"role": "user", "content": content})

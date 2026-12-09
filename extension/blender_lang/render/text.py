@@ -7,8 +7,9 @@ from functools import lru_cache
 import blf
 import bpy
 
-# Horizontal space a label loses to the panel's margins and its icon, in pixels at scale 1.
-_MARGIN = 46
+# Horizontal space a label loses to the panel's margins, its icon and the sidebar's tab strip
+# (drawn inside the region when it has more than one tab), in pixels at scale 1.
+_MARGIN = 58
 
 
 def ui_scale() -> float:
@@ -39,6 +40,12 @@ def wrap(text: str, width_px: float) -> list[str]:
                 line = word
         lines.append(line)
     return lines
+
+
+def fits(text: str, width_px: float, extra: float = 0.0) -> bool:
+    """Whether ``text`` fits on one line of ``width_px``, less ``extra`` (pixels at scale 1)."""
+    size = max(8, round(11 * ui_scale()))
+    return _text_width(str(text), size) <= width_px - (_MARGIN + extra) * ui_scale()
 
 
 def label(

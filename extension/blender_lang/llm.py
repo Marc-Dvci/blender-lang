@@ -114,8 +114,8 @@ class Stream:
                     if text:
                         self._deliver(text)
         except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", "replace")[:400]
-            loop.call_soon_threadsafe(self._on_error, f"HTTP {error.code}: {detail}")
+            detail = error.read().decode("utf-8", "replace")
+            loop.call_soon_threadsafe(self._on_error, http_error_message(error.code, detail))
             return
         except Exception as error:  # noqa: BLE001 - any failure ends this answer and is shown in the panel
             if not self._cancel.is_set():
@@ -155,3 +155,29 @@ def _delta_text(raw: bytes) -> Any:
     delta = choices[0].get("delta") or {}
     content = delta.get("content")
     return content if isinstance(content, str) else ""
+
+
+NO_KEY = (
+    "No API key for this model service. Add one in Edit > Preferences > Add-ons > Blender Lang, "
+    "or pick Ollama there to run a model on this machine. Replay a recorded answer to try it now."
+)
+
+
+def http_error_message(status: int, body: str) -> str:
+    """One readable line for a failed request: the service's own message, not its JSON."""
+    message = body.strip()
+    try:
+        data = json.loads(body)
+        error = data.get("error", data) if isinstance(data, dict) else data
+        if isinstance(error, dict):
+            error = error.get("message") or error
+        message = str(error)
+    except json.JSONDecodeError:
+        pass
+    message = " ".join(message.split())[:240]
+    if status in (401, 403):
+        return (
+            f"The model service refused the key (HTTP {status}): {message} Check the key in "
+            "Edit > Preferences > Add-ons > Blender Lang, or replay a recorded answer."
+        )
+    return f"HTTP {status}: {message}"

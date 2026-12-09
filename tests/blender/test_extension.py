@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import json
+import os
 import sys
 import tempfile
 import time
@@ -273,6 +274,42 @@ class ExtensionTest(unittest.TestCase):
         self.assertEqual(sorted(found), ["m", "q"])  # heavy names a real tool
         self.assertIn("heaviest_objects", found["q"])  # the message lists the tools that exist
         self.assertIn("levels_viewport", found["m"])
+
+    # ─── model service ─────────────────────────────────────────────────────
+
+    def keep_preferences(self) -> Any:
+        prefs = module("preferences").get()
+        saved = {name: getattr(prefs, name) for name in ("provider", "base_url", "model", "api_key")}
+        self.addCleanup(lambda: [setattr(prefs, k, v) for k, v in saved.items()])
+        return prefs
+
+    def test_asking_without_a_key_says_what_to_do_and_sends_nothing(self) -> None:
+        prefs = self.keep_preferences()
+        prefs.provider = "GATEWAY"
+        prefs.api_key = ""
+        os.environ.pop("THESYS_API_KEY", None)
+        answer = self.session.SESSION.ask("Make the mug blue")
+        self.assertFalse(answer.streaming)
+        self.assertIsNone(answer.stream)  # no request left Blender
+        self.assertIn("Preferences", answer.error)
+        self.assertIn("Replay", answer.error)
+
+    def test_a_local_server_needs_no_key(self) -> None:
+        preferences = module("preferences")
+        prefs = self.keep_preferences()
+        prefs.provider = "OPENAI"
+        prefs.base_url = "http://localhost:1234/v1"
+        self.assertFalse(preferences.needs_key())
+        prefs.base_url = "https://api.openai.com/v1"
+        self.assertTrue(preferences.needs_key())
+
+    def test_a_refused_key_reads_as_one_sentence_not_json(self) -> None:
+        llm = module("llm")
+        body = '{"error": {"message": "No key provided.", "param": null}}'
+        message = llm.http_error_message(401, body)
+        self.assertIn("No key provided.", message)
+        self.assertNotIn("{", message)
+        self.assertEqual(llm.http_error_message(500, "upstream timeout"), "HTTP 500: upstream timeout")
 
     # ─── replay ────────────────────────────────────────────────────────────
 

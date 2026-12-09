@@ -53,10 +53,12 @@ def _details(layout: bpy.types.UILayout, answer: Answer) -> None:
 
 
 HEADER_CHARS = 48
+# What a sub-panel header spends before its label: the disclosure arrow and the user icon.
+HEADER_INDENT = 40
 
 
 def draw_answer(layout: bpy.types.UILayout, answer: Answer, width: float, show_details: bool) -> None:
-    if len(answer.prompt) > HEADER_CHARS:
+    if not text.fits(answer.prompt, width, extra=HEADER_INDENT):
         # The panel header shows the question; repeat it in full only when the header cut it.
         question = layout.row()
         question.active = False

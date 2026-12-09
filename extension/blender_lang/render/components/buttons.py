@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .. import icons
+from .. import icons, text
 from ..context import DrawContext
 from ..draw import component, draw_value
 from . import common
@@ -32,10 +32,19 @@ def button(ctx: DrawContext, p: dict[str, Any]) -> None:
     )
 
 
+# Space a button spends around its label (padding and the gap to the next one), at scale 1.
+_BUTTON_PADDING = 24
+
+
 @component("Buttons")
 def buttons(ctx: DrawContext, p: dict[str, Any]) -> None:
-    layout = ctx.layout.column(align=False) if p.get("direction") == "column" else ctx.layout.row(align=False)
-    for index, child in enumerate(p.get("buttons") or []):
+    children = p.get("buttons") or []
+    # A row whose labels would be cut stacks instead, as Blender's own panels do.
+    labels = " ".join(str(common.props(child).get("label") or "") for child in children)
+    padding = _BUTTON_PADDING * max(0, len(children) - 1)
+    as_row = p.get("direction") != "column" and text.fits(labels, ctx.width, extra=padding)
+    layout = ctx.layout.row(align=False) if as_row else ctx.layout.column(align=False)
+    for index, child in enumerate(children):
         draw_value(ctx.at(layout=layout, key=index), child)
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.parse
 
 import bpy
 
@@ -111,6 +112,13 @@ class BlenderLangPreferences(bpy.types.AddonPreferences):
             max_tokens=self.max_tokens,
             extra_body=extra if isinstance(extra, dict) else {},
         )
+
+
+def needs_key(context: bpy.types.Context | None = None) -> bool:
+    """Whether the chosen service needs a key: a server on this machine (Ollama, LM Studio) does not."""
+    prefs = get(context)
+    host = urllib.parse.urlparse(prefs.base_url).hostname or ""
+    return bool(PROVIDERS[prefs.provider]["env"]) and host not in {"localhost", "127.0.0.1", "::1"}
 
 
 def get(context: bpy.types.Context | None = None) -> BlenderLangPreferences:

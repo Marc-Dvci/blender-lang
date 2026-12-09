@@ -1,0 +1,10 @@
+{
+  "name": "openui-lang-reference",
+  "private": true,
+  "type": "module",
+  "description": "Runs the reference TypeScript implementation (@openuidev/lang-core) for differential tests",
+  "dependencies": {
+    "@openuidev/lang-core": "1.3.0",
+    "zod": "^4.1.0"
+  }
+}

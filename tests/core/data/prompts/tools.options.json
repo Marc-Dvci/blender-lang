@@ -1,0 +1,25 @@
+{
+  "tools": [
+    "list_objects",
+    {
+      "name": "scene_stats",
+      "description": "Counts objects, vertices and faces in the scene",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "selected_only": {
+            "type": "boolean"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  ]
+}

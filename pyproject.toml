@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "openui-lang"
+version = "1.0.0"
+description = "OpenUI Lang 1.1 for Python: streaming parser, evaluator, renderer runtime and prompt generator"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Marc Donovici" }]
+keywords = ["openui", "generative-ui", "blender", "llm", "streaming"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "License :: OSI Approved :: MIT License",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "hypothesis>=6.120",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "codespell>=2.3",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/openui_lang"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["reference", "tests/fixtures"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "I", "UP"]
+
+[tool.mypy]
+files = ["src/openui_lang"]
+python_version = "3.11"
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra --strict-markers"
+xfail_strict = true
+markers = [
+    "blender: runs inside Blender (tests/blender, launched by scripts/blender_tests.py)",
+    "differential: compares against the reference TypeScript implementation (needs Node)",
+]
+
+[tool.codespell]
+skip = "*.png,*.jpg,*.gif,*.svg,*.lock,package-lock.json,.git,.venv,node_modules,tests/fixtures,reference"

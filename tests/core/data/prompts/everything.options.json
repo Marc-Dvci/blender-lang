@@ -1,0 +1,36 @@
+{
+  "tools": [
+    "list_objects",
+    {
+      "name": "scene_stats",
+      "description": "Counts objects, vertices and faces in the scene",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "selected_only": {
+            "type": "boolean"
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "number"
+          }
+        }
+      }
+    }
+  ],
+  "editMode": true,
+  "preamble": "You are an assistant inside a 3D app.",
+  "examples": [
+    "root = Stack([t])\nt = Text(\"Hello\")"
+  ],
+  "toolExamples": [
+    "q = Query(\"list_objects\", {}, [])"
+  ],
+  "additionalRules": [
+    "Keep answers short."
+  ]
+}

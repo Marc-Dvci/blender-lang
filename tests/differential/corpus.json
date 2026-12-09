@@ -1,0 +1,654 @@
+[
+ {
+  "source": "fixtures/actions/001-several-actions",
+  "program": "$n = 1\n$m = 7\nroot = Stack([bump, go])\nbump = Button(\"Bump\", Action([@Set($m, 9)]))\ngo = Button(\"Go\", Action([@Set($n, 5), @Reset($m), @ToAssistant(\"done\")]))\n"
+ },
+ {
+  "source": "fixtures/actions/002-one-action",
+  "program": "$sel = \"a\"\nroot = Stack([save, pick, docs, Text($sel)])\nsave = Button(\"Save\", @ToAssistant(\"Save order\"))\npick = Button(\"Pick B\", @Set($sel, \"b\"))\ndocs = Button(\"Docs\", @OpenUrl(\"https://openui.com\"))\n"
+ },
+ {
+  "source": "fixtures/actions/003-event-context-any-value",
+  "program": "root = Stack([save, zero])\nsave = Button(\"Save\", Action([@ToAssistant(\"Save order\", {orderId: 42, tags: [\"rush\"]})]))\nzero = Button(\"Zero\", Action([@ToAssistant(\"Pick zero\", 0)]))\n"
+ },
+ {
+  "source": "fixtures/actions/004-event-form-state-per-action",
+  "program": "$note = \"old\"\nroot = Stack([send])\nsend = Button(\"Send\", Action([@Set($note, \"new\"), @ToAssistant(\"Send\")]))\n"
+ },
+ {
+  "source": "fixtures/actions/006-query-rerun-on-state",
+  "program": "$status = \"open\"\nroot = Stack([filter, Metric(\"Tickets\", @Count(tickets.rows))])\nfilter = Input(\"status\", \"Status\", $status)\ntickets = Query(\"listTickets\", {status: $status}, {rows: []})\n"
+ },
+ {
+  "source": "fixtures/actions/007-mutation-run",
+  "program": "$title = \"Bug\"\nroot = Stack([create])\nnewTicket = Mutation(\"createTicket\", {title: $title})\ncreate = Button(\"Create\", Action([@Run(newTicket), @ToAssistant(\"Created\")]))\n"
+ },
+ {
+  "source": "fixtures/actions/009-custom-action",
+  "program": "root = Stack([copy, both, share])\ncopy = Button(\"Copy\", @CopyToClipboard(\"hello\"))\nboth = Button(\"Both\", Action([@CopyToClipboard(\"a b\"), @ToAssistant(\"Copied\")]))\nshare = Button(\"Share\", null, null, @CopyToClipboard(\"link\"))\n"
+ },
+ {
+  "source": "fixtures/actions/010-one-action-by-reference",
+  "program": "$mode = \"docs\"\nroot = Stack([go, ask])\ndocsStep = @OpenUrl(\"https://openui.com\")\ngo = Button(\"Go\", docsStep)\nask = Button(\"Ask\", $mode == \"docs\" ? @ToAssistant(\"Docs please\") : null)\n"
+ },
+ {
+  "source": "fixtures/actions/011-action-list-is-data",
+  "program": "$saved = false\nroot = Stack([save])\nsave = Button(\"Save\", [@Set($saved, true), @ToAssistant(\"Saved\")])\n"
+ },
+ {
+  "source": "fixtures/editing/001-replace-and-add",
+  "program": "root = Stack([a, b])\na = Text(\"A\")\nb = Text(\"B\")\n"
+ },
+ {
+  "source": "fixtures/editing/002-delete-and-gc",
+  "program": "root = Stack([a, b, c])\n$x = 1\na = Text(\"A\")\nb = Text(\"B\")\nc = Text(\"C\")\n"
+ },
+ {
+  "source": "fixtures/editing/003-state-delete",
+  "program": "root = Stack([a])\n$x = 1\na = Text(\"A\")\n"
+ },
+ {
+  "source": "fixtures/editing/006-no-root-statement-no-gc",
+  "program": "page = Stack([a])\na = Text(\"A\")\nx = Text(\"X\")\n"
+ },
+ {
+  "source": "fixtures/entry/001-root-statement",
+  "program": "root = Stack([t])\nt = Text(\"Hi\")\n"
+ },
+ {
+  "source": "fixtures/entry/002-first-calls-root-component",
+  "program": "page = Stack([title])\ntitle = Text(\"Orders\")\n"
+ },
+ {
+  "source": "fixtures/entry/003-root-component-later",
+  "program": "title = Text(\"Orders\")\npage = Stack([title])\n"
+ },
+ {
+  "source": "fixtures/entry/004-root-not-a-component",
+  "program": "root = \"hello\"\n"
+ },
+ {
+  "source": "fixtures/entry/005-first-is-state-declaration",
+  "program": "$tab = \"a\"\npage = Stack([Text(\"A\")])\n"
+ },
+ {
+  "source": "fixtures/entry/006-ternary-root-multiline",
+  "program": "$dark = false\nroot = $dark\n  ? darkPage\n  : lightPage\ndarkPage = Card(\"Dark\")\nlightPage = Card(\"Light\")\n"
+ },
+ {
+  "source": "fixtures/entry/007-no-root-component-call",
+  "program": "title = Text(\"Orders\")\n"
+ },
+ {
+  "source": "fixtures/errors/001-unknown-component-dropped",
+  "program": "root = Stack([Text(\"a\"), chart])\nchart = Chart([1, 2])\n"
+ },
+ {
+  "source": "fixtures/errors/002-unknown-function-null",
+  "program": "root = Stack([t])\nt = Text(@Nope(1) == null ? \"was null\" : \"not null\")\n"
+ },
+ {
+  "source": "fixtures/errors/003-no-root-unresolved-root",
+  "program": "root = main\nother = Stack([Text(\"x\")])\n"
+ },
+ {
+  "source": "fixtures/errors/005-shape-missing-required-metric",
+  "program": "root = Stack([Text(\"a\"), chart])\nchart = Metric(\"Revenue\")\n"
+ },
+ {
+  "source": "fixtures/errors/006-null-required-dropped",
+  "program": "root = Stack([Text(\"a\"), bad])\nbad = Text(null)\n"
+ },
+ {
+  "source": "fixtures/errors/007-type-mismatch-enum",
+  "program": "root = Stack([t])\nt = Tag(\"x\", \"purple\")\n"
+ },
+ {
+  "source": "fixtures/errors/008-type-mismatch-bare-list",
+  "program": "root = Stack([card])\ncard = Card(\"T\", Text(\"a\"))\n"
+ },
+ {
+  "source": "fixtures/errors/009-excess-args-dropped",
+  "program": "root = Stack([t])\nt = Text(\"a\", \"body\", \"extra\")\n"
+ },
+ {
+  "source": "fixtures/errors/010-inline-reserved-array",
+  "program": "root = Stack([Text(\"a\"), Query(\"listTickets\", {}, {})])\n"
+ },
+ {
+  "source": "fixtures/errors/012-validate-array-elements",
+  "program": "root = Stack([Text(\"a\"), Chart(1), null, missing])\n"
+ },
+ {
+  "source": "fixtures/errors/013-validate-component-slot-data",
+  "program": "root = Stack([Text(\"a\"), \"plain\", {title: \"x\"}, card])\ncard = Card(\"T\", [Text(\"b\"), 5])\n"
+ },
+ {
+  "source": "fixtures/errors/014-function-literal-args",
+  "program": "root = Stack([a, b, c])\na = Input(\"a\", @Upper(\"x\", \"y\"))\nb = Input(\"b\", @Upper(3))\nc = Input(\"c\", @Upper())\n"
+ },
+ {
+  "source": "fixtures/evaluation/001-kind-classify",
+  "program": "root = Stack([Text(label), Button(\"Go\", go), Text(Query(\"listTickets\", {}, {}) == null ? \"null\" : \"value\")])\n$count = 2\nlabel = \"Count: \" + $count\ngo = Action([@Set($count, 3)])\ndata = Query(\"listTickets\", {}, {rows: []})\nunused = Text(\"x\")\n"
+ },
+ {
+  "source": "fixtures/evaluation/003-ref-cycle",
+  "program": "root = Stack([a])\na = Card(\"A\", [b])\nb = Card(\"B\", [a])\n"
+ },
+ {
+  "source": "fixtures/evaluation/004-duplicate-later-wins",
+  "program": "root = Stack([t])\nt = Text(\"first\")\nt = Text(\"second\")\n"
+ },
+ {
+  "source": "fixtures/evaluation/005-op-coerce-values",
+  "program": "root = Stack([Table([c, o])])\nc = Col(\"coerce\", [\"5\" * 2, \"abc\" * 2, true + 1, null + 1, \"a\" + null, 5 == \"5\", \"\" == 0, null == 0])\no = Col(\"op\", [7 / 0, 7 % 0, \"a\" + 1, 1 + 2 + \"x\", $u || \"fallback\", 0 && \"no\", !0, -\"3\", 3 >= \"3\"])\n"
+ },
+ {
+  "source": "fixtures/evaluation/006-member-pluck-and-null",
+  "program": "root = Stack([Table([names, ns, misc])])\nrows = [{name: \"a\", n: 1}, {name: \"b\"}]\no = {k: \"v\"}\nnothing = null\nnames = Col(\"names\", rows.name)\nns = Col(\"ns\", rows.n)\nmisc = Col(\"misc\", [rows.length, rows[1].name, o[\"k\"], nothing.field, o[nothing]])\n"
+ },
+ {
+  "source": "fixtures/evaluation/008-builtin-sort-locale",
+  "program": "root = Stack([Table([s])])\nrows = [{n: 1, id: \"a\"}, {n: 3, id: \"b\"}, {n: 2, id: \"c\"}]\ns = Col(\"sorted\", [@Sort([\"b\", \"B\", \"a\", \"é\", \"Z\"], \"\"), @Sort([\"10\", \"9\", \"100\"], \"\"), @Sort(rows, \"n\", \"desc\"), @Sort(\"x\", \"\"), @Sort([{k: \"b\"}, {k: null}, {k: \"a\"}], \"k\")])\n"
+ },
+ {
+  "source": "fixtures/evaluation/010-function-registered",
+  "program": "root = Stack([Text(@Upper(\"hi\")), Text(@Count([1, 2]) + \"\")])\n"
+ },
+ {
+  "source": "fixtures/evaluation/011-function-null-required-arg",
+  "program": "root = Stack([a, b, t])\na = Input(\"a\", @Upper($unset))\nb = Input(\"b\", @Upper(missing))\nt = Text(@Upper($unset) == null ? \"null\" : \"other\")\n"
+ },
+ {
+  "source": "fixtures/evaluation/012-kind-query-dollar-name",
+  "program": "$items = Query(\"listTickets\", {}, {rows: []})\nroot = Stack([Metric(\"n\", @Count($items.rows))])\n"
+ },
+ {
+  "source": "fixtures/grammar/003-fence-multiple-joined",
+  "program": "First part:\n```openui\nroot = Stack([a, b])\na = Text(\"use ``` here\")\n```\nAnd the rest, in a fence that is never closed:\n```openui\nb = Text(\"B\")\n"
+ },
+ {
+  "source": "fixtures/grammar/004-comment-strip",
+  "program": "root = Stack([t, u, v]) // the page\n# a note line\nt = Text(\"a // not a comment\")\nu = Text('b # not a comment either')\nv = Text(\"line one\n// still inside the string\")\n"
+ },
+ {
+  "source": "fixtures/grammar/005-lex-escapes",
+  "program": "root = Stack([a, b, c])\na = Text(\"q\\\"d\\\\b\\tt\\u0041\")\nb = Text('it\\'s')\nc = Text('x\\ny')\n"
+ },
+ {
+  "source": "fixtures/grammar/006-lex-minus-and-skip",
+  "program": "root = Stack([Table([c])]);\nc = Col(\"n\", [1 -2, 3, 4 - 1, -5])\n"
+ },
+ {
+  "source": "fixtures/grammar/008-expr-precedence-and-keys",
+  "program": "root = Stack([Table([c, o]) Text(\"end\"),])\nc = Col(\"v\", [1 + 2 * 3 - 4 / 2, -2 * -3, 7 % 4, 10 - 2 - 3, 2 > 1 == true, !!\"x\" && \"ok\", 1 || 2 && 0, (1 + 2) * 3])\no = Col(\"o\", [{name: \"x\", \"quoted key\": 1, 2: \"two\", $s: 3, Card: 4}])\n"
+ },
+ {
+  "source": "fixtures/grammar/009-member-digits-field",
+  "program": "root = Stack([Table([c])])\nm = [[1, 2], [3, 4]]\no = {0: \"zero\"}\nc = Col(\"d\", [m[1][0], o.0, m.0])\n"
+ },
+ {
+  "source": "fixtures/grammar/010-roundtrip-tree",
+  "program": "root = Stack([header, Card(\"Details\", [Text(\"Body\", \"body\"), Tag(\"new\", \"green\")])], \"column\")\nheader = Text(\"Title\", \"heading\")\n"
+ },
+ {
+  "source": "fixtures/state/001-store-auto-declare",
+  "program": "$v = \"x\"\nroot = Stack([Text($name == null ? \"anon\" : $name), Text($v)])\n"
+ },
+ {
+  "source": "fixtures/state/002-binding-two-way",
+  "program": "$query = \"\"\nroot = Stack([search, Text(\"You typed: \" + $query)])\nsearch = Input(\"search\", \"Search\", $query)\n"
+ },
+ {
+  "source": "fixtures/state/003-form-scope",
+  "program": "root = Stack([Form(\"contact\", [email, send])])\nemail = Input(\"email\", \"Email\")\nsend = Button(\"Send\", Action([@ToAssistant(\"Send\")]))\n"
+ },
+ {
+  "source": "fixtures/state/004-form-page-level",
+  "program": "root = Stack([note, send])\nnote = Input(\"note\", \"Note\")\nsend = Button(\"Send\", Action([@ToAssistant(\"Send\")]))\n"
+ },
+ {
+  "source": "fixtures/streaming/001-worked-example",
+  "program": "root = Stack([header, kpis])\nheader = Text(\"Tickets\", \"heading\")\nkpis = Stack([open, closed])\nopen = Metric(\"Open\", @Count(@Filter(tickets.rows, \"status\", \"==\", \"open\")))\nclosed = Metric(\"Closed\", 8)\ntickets = Query(\"listTickets\", {}, { rows: [] })\n"
+ },
+ {
+  "source": "fixtures/streaming/003-multiline-ternary-across-chunks",
+  "program": "$n = 0\nroot = Stack([Text(s)])\ns = $n > 0\n  ? \"some\"\n  : \"none\"\n"
+ },
+ {
+  "source": "fixtures/streaming/005-fence-arrives-late",
+  "program": "Here you go:\n```openui\nroot = Stack([Text(\"a\")])\n```\nEnjoy."
+ },
+ {
+  "source": "fixtures/streaming/006-truncated-string-escape",
+  "program": "root = Stack([t])\nt = Text(\"a\\"
+ },
+ {
+  "source": "docs/content/blog/generative-ui-benchmark.mdx#0",
+  "program": "# openui-lang: one line\nheader = Header(\"Executive Revenue Dashboard\", \"Q4 Performance Overview\")\n\n# json-render: one patch of many\n{\"op\":\"add\",\"path\":\"/elements/header_main\",\"value\":{\"type\":\"Header\",\"props\":{...}}}\n\n# A2UI: one wrapped message\n{\"version\":\"v0.9\",\"updateComponents\":{\"surfaceId\":\"main\",\"components\":[{...}]}}"
+ },
+ {
+  "source": "docs/content/blog/how-claude-dashboards-work.mdx#9",
+  "program": "$weeks = \"8\"\nroot = Stack([filter, chart])\nfilter = Select(\"weeks\", [SelectItem(\"4\", \"Last 4 weeks\"), SelectItem(\"8\", \"Last 8 weeks\")], null, null, $weeks)\nweekly = Query(\"weekly_signups\", {weeks: $weeks}, {rows: []})\nlatest = @Last(@Sort(weekly.rows, \"week_start\"))\nchart = BarChart(weekly.rows.week_start, [Series(\"Signups\", weekly.rows.signups)])"
+ },
+ {
+  "source": "docs/content/blog/state-of-generative-ui-report.mdx#2",
+  "program": "root = Card([header, chart, cta])\nheader = CardHeader(\"Q1 revenue\", \"All segments\")\nchart = BarChart(months, [revSeries])\nmonths = [\"Jan\", \"Feb\", \"Mar\"]\nrevSeries = Series(\"Revenue\", [120, 145, 180])\ncta = Button(\"View breakdown\")"
+ },
+ {
+  "source": "docs/content/blog/state-of-generative-ui-report.mdx#5",
+  "program": "root = Card([header, viz])\nheader = CardHeader(\"Orbital decay\", \"Interactive model\")\nviz = GeneratedView(\"<!doctype html><html>...canvas + JS simulation...</html>\")"
+ },
+ {
+  "source": "docs/content/blog/stop-making-ai-write-json.mdx#7",
+  "program": "root = Stack([CardHeader(\"Todos\"), Stack([Input(\"title\", $title, \"What needs to be done?\"), submitBtn], \"row\"), tbl, footer])\ntodos = Query(\"list_todos\", {}, {rows: []})\ncreateResult = Mutation(\"create_todo\", {title: $title})\nsubmitBtn = Button(\"Add\", Action([@Run(createResult), @Run(todos), @Reset($title)]))\nopenCount = @Count(@Filter(todos.rows, \"completed\", \"==\", false))\ntbl = Table([Col(\"Title\", todos.rows.title), Col(\"Done\", todos.rows.completed)])\nfooter = TextContent(\"\" + openCount + \" items left\", \"small\")"
+ },
+ {
+  "source": "docs/content/blog/stop-making-ai-write-json.mdx#9",
+  "program": "openCount = @Count(@Filter(todos.rows, \"completed\", \"==\", false))"
+ },
+ {
+  "source": "docs/content/blog/stop-making-ai-write-json.mdx#10",
+  "program": "filtered = @Filter(todos.rows, \"title\", \"contains\", $search)\nsorted = @Sort(filtered, $sortBy, \"desc\")\nemptyState = @Count(filtered) > 0 ? tbl : TextContent(\"No results.\")"
+ },
+ {
+  "source": "docs/content/blog/stop-making-ai-write-json.mdx#11",
+  "program": "submitBtn = Button(\"Add\", Action([@Run(createResult), @Run(todos), @Reset($title)]))\ntodos = Query(\"list_todos\", {}, {rows: []})\ncreateResult = Mutation(\"create_todo\", {title: $title})"
+ },
+ {
+  "source": "docs/content/blog/stop-making-ai-write-json.mdx#13",
+  "program": "$filter = \"all\"\nfilterBar = Select(\"filter\", $filter, [SelectItem(\"all\", \"All\"), SelectItem(\"active\", \"Active\"), SelectItem(\"completed\", \"Completed\")])\nroot = Stack([CardHeader(\"Todos\"), Stack([Input(\"title\", $title, \"What needs to be done?\"), submitBtn], \"row\"), filterBar, tbl, footer])"
+ },
+ {
+  "source": "docs/content/blog/the-llm-is-not-your-query-engine.mdx#0",
+  "program": "$days = \"7\"\nroot = Stack([filter, chart, tbl])\nfilter = Select(\"days\", [SelectItem(\"7\", \"Last 7 days\"), SelectItem(\"30\", \"Last 30 days\"), SelectItem(\"90\", \"Last 90 days\")], null, null, $days)\nmetrics = Query(\"query_orders\", {days: $days, groupBy: \"region\"}, {rows: []})\nchart = BarChart(metrics.rows.region, [Series(\"Revenue\", metrics.rows.revenue)])\ntbl = Table([Col(\"Region\", metrics.rows.region), Col(\"Revenue\", metrics.rows.revenue, \"number\")])"
+ },
+ {
+  "source": "docs/content/blog/the-llm-is-not-your-query-engine.mdx#1",
+  "program": "metrics = Query(\"query_orders\", {days: $days, groupBy: \"category\"}, {rows: []})\nchart = BarChart(metrics.rows.category, [Series(\"Revenue\", metrics.rows.revenue)])\ntbl = Table([Col(\"Category\", metrics.rows.category), Col(\"Revenue\", metrics.rows.revenue, \"number\")])"
+ },
+ {
+  "source": "docs/content/docs/build-agents/tools.mdx#1",
+  "program": "root = Card([CardHeader(\"Tokyo\", \"Clear\"), TextContent(\"22°C\", \"large-heavy\")])"
+ },
+ {
+  "source": "docs/content/docs/build-agents/tools.mdx#2",
+  "program": "tickets = Query(\"list_tickets\", {}, {rows: []})\ntbl = Table([Col(\"Title\", tickets.rows.title), Col(\"Priority\", tickets.rows.priority)])\nroot = Stack([CardHeader(\"Open tickets\"), tbl])"
+ },
+ {
+  "source": "docs/content/docs/build-agents/tools.mdx#3",
+  "program": "$priority = \"high\"\n$title = \"\"\ntickets = Query(\"list_tickets\", {priority: $priority}, {rows: []})\ncreateTicket = Mutation(\"create_ticket\", {title: $title, priority: $priority})\nfilter = Select(\"priority\", [SelectItem(\"high\", \"High\"), SelectItem(\"low\", \"Low\")], null, null, $priority)\naddBtn = Button(\"Add\", Action([@Run(createTicket), @Run(tickets), @Reset($title)]))\nform = Form(\"create\", Buttons([addBtn]), [FormControl(\"Title\", Input(\"title\", \"Ticket title\", \"text\", null, $title))])\ntbl = Table([Col(\"Title\", tickets.rows.title), Col(\"Priority\", tickets.rows.priority)])\nroot = Stack([CardHeader(\"Tickets\"), filter, form, tbl])"
+ },
+ {
+  "source": "docs/content/docs/cookbooks/document-comparison.mdx#6",
+  "program": "root = Card([header, table, chart, gap, followUps], sources)\nsources = [{title: \"“Revenue for the fiscal year was $10.0 billion, up 5% from a year ago.”\", sourceName: \"Company A · Page 12\", url: \"https://example.com/company-a.pdf#page=12\"}]"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/actions.mdx#0",
+  "program": "askBtn = Button(\"Explain this chart\", @ToAssistant(\"Explain the revenue chart\"))\ndocsBtn = Button(\"Docs\", @OpenUrl(\"https://example.com/docs\"))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/actions.mdx#1",
+  "program": "saveBtn = Button(\"Save\", Action([@Run(createTicket), @Run(tickets), @Reset($title)]))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/actions.mdx#2",
+  "program": "onSave = Action([@Run(createTicket), @Run(tickets), @Reset($title)])\nsaveBtn = Button(\"Save\", onSave)"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/actions.mdx#3",
+  "program": "approveBtn = Button(\"Approve\", @ToAssistant(\"Approve this order\", {orderId: 42}))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/actions.mdx#6",
+  "program": "root = Button(\"Copy order ID\", @CopyToClipboard(\"ORD-1042\"))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/actions.mdx#7",
+  "program": "copyBtn = Button(\"Copy\", @CopyToClipboard(order.id))\ncopyAndClose = Button(\"Copy and close\", Action([@CopyToClipboard(order.id), @Set($open, false)]))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/actions.mdx#13",
+  "program": "root = Stack([card])\ncard = Card([CardHeader(\"Order ORD-1042\", \"3 items, $120\"), status, buttons])\napproveOrder = Mutation(\"approve_order\", {orderId: \"ORD-1042\"})\nstatus = approveOrder.status == \"success\" ? Callout(\"success\", \"Approved\", \"The order is approved.\") : null\nbuttons = Buttons([approveBtn, copyBtn])\napproveBtn = Button(\"Approve\", Action([@Run(approveOrder), @ToAssistant(\"I approved order ORD-1042\")]), \"primary\")\ncopyBtn = Button(\"Copy ID\", @CopyToClipboard(\"ORD-1042\"), \"secondary\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/architecture.mdx#6",
+  "program": "root = Stack([CardHeader(\"Ticket Tracker\"), form, tbl])\n$title = \"\"\n$priority = \"medium\"\ncreateResult = Mutation(\"create_ticket\", {title: $title, priority: $priority})\ntickets = Query(\"list_tickets\", {}, {rows: []})\nsubmitBtn = Button(\"Create\", Action([@Run(createResult), @Run(tickets), @Reset($title, $priority)]), \"primary\")\nform = Form(\"create\", Buttons([submitBtn]), [\n  FormControl(\"Title\", Input(\"title\", \"Ticket title\", \"text\", {required: true}, $title)),\n  FormControl(\"Priority\", Select(\"priority\", [\n    SelectItem(\"low\", \"Low\"), SelectItem(\"medium\", \"Medium\"), SelectItem(\"high\", \"High\")\n  ], null, null, $priority))\n])\ntbl = Table([Col(\"Title\", tickets.rows.title), Col(\"Priority\", tickets.rows.priority)])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/benchmarks.mdx#0",
+  "program": "root = Stack([title, tbl])\ntitle = TextContent(\"Employees (Sample)\", \"large-heavy\")\ntbl = Table([Col(\"Name\", names), Col(\"Department\", departments), Col(\"Salary\", salaries, \"number\"), Col(\"YoY change (%)\", changes, \"number\")])\nnames = [\"Ava Patel\", \"Marcus Lee\", \"Sofia Ramirez\", \"Ethan Brooks\", \"Nina Chen\"]\ndepartments = [\"Engineering\", \"Sales\", \"Marketing\", \"Finance\", \"HR\"]\nsalaries = [132000, 98000, 105000, 118500, 89000]\nchanges = [6.5, 4.2, 3.1, 5.0, 2.4]"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/evolution-guide.mdx#0",
+  "program": "root = Stack([header, chart])\nheader = CardHeader(\"Q4 Revenue\")\nchart = BarChart([\"Oct\", \"Nov\", \"Dec\"], [Series(\"Revenue\", [120, 150, 180])])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/evolution-guide.mdx#1",
+  "program": "$days = \"7\"\nfilter = Select(\"days\", [SelectItem(\"7\", \"7 days\"), SelectItem(\"30\", \"30 days\")], null, null, $days)\ndata = Query(\"analytics\", {days: $days}, {rows: []})\nchart = LineChart(data.rows.day, [Series(\"Revenue\", data.rows.revenue)])\nkpi = Card([TextContent(\"Total\", \"small\"), TextContent(\"\" + @Sum(data.rows.revenue), \"large-heavy\")])\nroot = Stack([CardHeader(\"Revenue Dashboard\"), filter, Stack([kpi], \"row\"), chart])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/evolution-guide.mdx#2",
+  "program": "$search = \"\"\nsearchBox = Input(\"search\", \"Search...\", \"text\", null, $search)\nfiltered = @Filter(data.rows, \"title\", \"contains\", $search)"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/evolution-guide.mdx#3",
+  "program": "tickets = Query(\"list_tickets\", {}, {rows: []})\ncreateResult = Mutation(\"create_ticket\", {title: $title})"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/evolution-guide.mdx#4",
+  "program": "openCount = @Count(@Filter(tickets.rows, \"status\", \"==\", \"open\"))\nsorted = @Sort(tickets.rows, \"created\", \"desc\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/evolution-guide.mdx#5",
+  "program": "submitBtn = Button(\"Create\", Action([@Run(createResult), @Run(tickets), @Set($success, true), @Reset($title)]))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/functions.mdx#0",
+  "program": "openTickets = @Filter(tickets.rows, \"status\", \"==\", \"open\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/functions.mdx#1",
+  "program": "openCount = @Count(@Filter(tickets.rows, \"status\", \"==\", \"open\"))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/functions.mdx#2",
+  "program": "root = TextContent(\"Total: \" + @Total(items))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/functions.mdx#3",
+  "program": "sorted = @Sort(tickets.rows, \"created\", \"desc\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/functions.mdx#4",
+  "program": "kpi = Card([\n  TextContent(\"Open Tickets\", \"small\"),\n  TextContent(\"\" + @Count(@Filter(data.rows, \"status\", \"==\", \"open\")), \"large-heavy\")\n])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/functions.mdx#5",
+  "program": "priorityTags = @Each(tickets.rows, \"t\", Tag(t.priority, null, \"sm\"))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/functions.mdx#8",
+  "program": "root = TextContent(\"Done: \" + @Percent(42, 120))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/functions.mdx#11",
+  "program": "root = Stack([header, tbl, summary])\nheader = CardHeader(\"Q3 sales\")\nregions = [\"North\", \"South\", \"West\"]\nsales = [42, 75, 120]\ntargets = [120, 100, 100]\ntbl = Table([Col(\"Region\", regions), Col(\"Sales\", sales, \"number\"), Col(\"Target\", targets, \"number\")])\nsummary = TextContent(\"North reached \" + @Percent(42, 120) + \" of its target. The team reached \" + @Percent(@Sum(sales), @Sum(targets)) + \".\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/incremental-editing.mdx#0",
+  "program": "root = Stack([header, tbl])\nheader = CardHeader(\"Tickets\")\ntickets = Query(\"list_tickets\", {}, {rows: []})\ntbl = Table([Col(\"Title\", tickets.rows.title), Col(\"Status\", tickets.rows.status)])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/incremental-editing.mdx#1",
+  "program": "root = Stack([header, chart, tbl])\nchart = PieChart([\"Open\", \"Closed\"], [@Count(@Filter(tickets.rows, \"status\", \"==\", \"open\")), @Count(@Filter(tickets.rows, \"status\", \"==\", \"closed\"))], \"donut\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/interactivity.mdx#2",
+  "program": "askBtn = Button(\"Tell me more\", @ToAssistant(\"Tell me more about these tickets\"))\nsubmitBtn = Button(\"Create\", Action([@Run(createResult), @Run(tickets), @Reset($title)]))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/patterns.mdx#0",
+  "program": "$search = \"\"\n$sortBy = \"stars\"\ndata = Query(\"get_repos\", {}, {rows: []})\nfiltered = @Filter(data.rows, \"name\", \"contains\", $search)\nsorted = @Sort(filtered, $sortBy, \"desc\")\nsearchBox = FormControl(\"Search\", Input(\"search\", \"Filter repos...\", \"text\", null, $search))\nsortSelect = FormControl(\"Sort by\", Select(\"sortBy\", [SelectItem(\"stars\", \"Stars\"), SelectItem(\"forks\", \"Forks\"), SelectItem(\"updated\", \"Recent\")], null, null, $sortBy))\ncontrols = Stack([searchBox, sortSelect], \"row\", \"m\")\ntbl = Table([Col(\"Name\", sorted.name), Col(\"Stars\", sorted.stars, \"number\"), Col(\"Forks\", sorted.forks, \"number\")])\nemptyState = @Count(filtered) > 0 ? tbl : TextContent(\"No results match your search.\")\nroot = Stack([CardHeader(\"Repositories\"), controls, emptyState])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/patterns.mdx#1",
+  "program": "$title = \"\"\n$priority = \"medium\"\n$showEdit = false\n$editId = \"\"\n$editTitle = \"\"\n$editPriority = \"medium\"\ncreateResult = Mutation(\"create_ticket\", {title: $title, priority: $priority})\nupdateResult = Mutation(\"update_ticket\", {id: $editId, title: $editTitle, priority: $editPriority})\ntickets = Query(\"list_tickets\", {}, {rows: []})\ncreateBtn = Button(\"Create\", Action([@Run(createResult), @Run(tickets), @Reset($title, $priority)]))\ncreateForm = Form(\"create\", createBtn, [\n  FormControl(\"Title\", Input(\"title\", \"Ticket title\", \"text\", {required: true}, $title)),\n  FormControl(\"Priority\", Select(\"priority\", [SelectItem(\"low\", \"Low\"), SelectItem(\"medium\", \"Medium\"), SelectItem(\"high\", \"High\")], null, null, $priority))\n])\ntbl = Table([\n  Col(\"Title\", tickets.rows.title),\n  Col(\"Priority\", @Each(tickets.rows, \"t\", Tag(t.priority, null, \"sm\", t.priority == \"high\" ? \"danger\" : \"neutral\"))),\n  Col(\"Edit\", @Each(tickets.rows, \"t\", Button(\"Edit\", Action([@Set($editId, t.id), @Set($editTitle, t.title), @Set($editPriority, t.priority), @Set($showEdit, true)]), \"secondary\", \"normal\", \"small\")))\n])\nsaveBtn = Button(\"Save\", Action([@Run(updateResult), @Run(tickets), @Set($showEdit, false)]), \"primary\")\ncancelBtn = Button(\"Cancel\", Action([@Set($showEdit, false)]), \"secondary\")\neditForm = Form(\"edit\", Buttons([saveBtn, cancelBtn]), [\n  FormControl(\"Title\", Input(\"editTitle\", \"\", \"text\", {required: true}, $editTitle)),\n  FormControl(\"Priority\", Select(\"editPriority\", [SelectItem(\"low\", \"Low\"), SelectItem(\"medium\", \"Medium\"), SelectItem(\"high\", \"High\")], null, null, $editPriority))\n])\neditModal = Modal(\"Edit Ticket\", $showEdit, [editForm])\nroot = Stack([CardHeader(\"Tickets\"), createForm, tbl, editModal])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/patterns.mdx#2",
+  "program": "$days = \"7\"\ndata = Query(\"get_usage_metrics\", {days: $days}, {totalEvents: 0, totalUsers: 0, data: []})\nfilter = FormControl(\"Date Range\", Select(\"days\", [SelectItem(\"7\", \"7 days\"), SelectItem(\"14\", \"14 days\"), SelectItem(\"30\", \"30 days\")], null, null, $days))\nkpiRow = Stack([\n  Card([TextContent(\"Events\", \"small\"), TextContent(\"\" + data.totalEvents, \"large-heavy\")]),\n  Card([TextContent(\"Users\", \"small\"), TextContent(\"\" + data.totalUsers, \"large-heavy\")]),\n  Card([TextContent(\"Avg/Day\", \"small\"), TextContent(\"\" + @Round(@Avg(data.data.events), 0), \"large-heavy\")])\n], \"row\", \"m\", \"stretch\", \"start\", true)\nchart = Card([CardHeader(\"Daily Trend\"), LineChart(data.data.day, [Series(\"Events\", data.data.events), Series(\"Users\", data.data.users)])])\nroot = Stack([CardHeader(\"Analytics\"), filter, kpiRow, chart])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/patterns.mdx#3",
+  "program": "health = Query(\"get_server_health\", {}, {cpu: 0, memory: 0, latencyP95: 0, errorRate: 0, timeseries: []}, 30)\nkpiRow = Stack([\n  Card([TextContent(\"CPU\", \"small\"), TextContent(\"\" + @Round(health.cpu, 1) + \"%\", \"large-heavy\")]),\n  Card([TextContent(\"Memory\", \"small\"), TextContent(\"\" + @Round(health.memory, 1) + \"%\", \"large-heavy\")]),\n  Card([TextContent(\"P95 Latency\", \"small\"), TextContent(\"\" + health.latencyP95 + \"ms\", \"large-heavy\")]),\n  Card([TextContent(\"Error Rate\", \"small\"), TextContent(\"\" + @Round(health.errorRate, 2) + \"%\", \"large-heavy\")])\n], \"row\", \"m\", \"stretch\", \"start\", true)\nchart = Card([CardHeader(\"24h Trend\"), LineChart(health.timeseries.time, [Series(\"CPU\", health.timeseries.cpu), Series(\"Memory\", health.timeseries.memory)])])\nrefreshBtn = Button(\"Refresh Now\", Action([@Run(health)]), \"secondary\")\nroot = Stack([CardHeader(\"Server Health\"), refreshBtn, kpiRow, chart])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/patterns.mdx#4",
+  "program": "$days = \"7\"\nfilter = FormControl(\"Date Range\", Select(\"days\", [SelectItem(\"7\", \"7 days\"), SelectItem(\"14\", \"14 days\"), SelectItem(\"30\", \"30 days\")], null, null, $days))\nusage = Query(\"get_usage_metrics\", {days: $days}, {data: []})\nendpoints = Query(\"get_top_endpoints\", {days: $days}, {endpoints: []})\noverviewTab = TabItem(\"overview\", \"Overview\", [\n  LineChart(usage.data.day, [Series(\"Events\", usage.data.events)])\n])\nendpointsTab = TabItem(\"endpoints\", \"Top Endpoints\", [\n  Table([Col(\"Path\", endpoints.endpoints.path), Col(\"Requests\", endpoints.endpoints.requests, \"number\"), Col(\"Latency\", endpoints.endpoints.avgLatency, \"number\")])\n])\ntabs = Tabs([overviewTab, endpointsTab])\nroot = Stack([CardHeader(\"Dashboard\"), filter, tabs])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/queries-mutations.mdx#0",
+  "program": "data = Query(\"list_tickets\", {}, {rows: []})"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/queries-mutations.mdx#1",
+  "program": "tbl = Table([Col(\"Title\", data.rows.title), Col(\"Status\", data.rows.status)])\nchart = LineChart(data.rows.day, [Series(\"Views\", data.rows.views)])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/queries-mutations.mdx#2",
+  "program": "$days = \"7\"\ndata = Query(\"analytics\", {days: $days}, {rows: []})\nfilter = Select(\"days\", [SelectItem(\"7\", \"7 days\"), SelectItem(\"30\", \"30 days\")], null, null, $days)"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/queries-mutations.mdx#3",
+  "program": "health = Query(\"get_server_health\", {}, {cpu: 0, memory: 0}, 30)"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/queries-mutations.mdx#4",
+  "program": "createResult = Mutation(\"create_ticket\", {title: $title, priority: $priority})"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/queries-mutations.mdx#5",
+  "program": "submitBtn = Button(\"Create\", Action([@Run(createResult), @Run(tickets), @Reset($title)]))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/queries-mutations.mdx#6",
+  "program": "createError = createResult.status == \"error\" ? Callout(\"error\", \"Failed\", createResult.error) : null\ncreateDone = createResult.status == \"success\" ? Callout(\"success\", \"Created\", \"Ticket added.\") : null"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/queries-mutations.mdx#9",
+  "program": "root = Stack([CardHeader(\"Tickets\"), form, createError, tbl])\n$title = \"\"\n$priority = \"medium\"\ntickets = Query(\"list_tickets\", {}, {rows: []})\ncreateResult = Mutation(\"create_ticket\", {title: $title, priority: $priority})\nform = Form(\"create\", Buttons([submitBtn]), [titleField, priorityField])\ntitleField = FormControl(\"Title\", Input(\"title\", \"Ticket title\", \"text\", {required: true}, $title))\npriorityField = FormControl(\"Priority\", Select(\"priority\", [SelectItem(\"low\", \"Low\"), SelectItem(\"medium\", \"Medium\"), SelectItem(\"high\", \"High\")], null, null, $priority))\nsubmitBtn = Button(\"Create\", Action([@Run(createResult), @Run(tickets), @Reset($title, $priority)]), \"primary\")\ncreateError = createResult.status == \"error\" ? Callout(\"error\", \"Could not create the ticket\", createResult.error) : null\ntbl = Table([Col(\"Title\", tickets.rows.title), Col(\"Priority\", tickets.rows.priority)])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/reactive-state.mdx#1",
+  "program": "$days = \"7\"\nfilter = Select(\"days\", [SelectItem(\"7\", \"7 days\"), SelectItem(\"30\", \"30 days\")], null, null, $days)"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/reactive-state.mdx#2",
+  "program": "title = TextContent(\"Showing last \" + $days + \" days\")\ndata = Query(\"analytics\", {days: $days}, {rows: []})"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/reactive-state.mdx#3",
+  "program": "btn = Button(\"Show 30 days\", @Set($days, \"30\"))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/reactive-state.mdx#4",
+  "program": "saveBtn = Button(\"Save\", Action([@Set($showEdit, false), @Set($saved, true)]))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/reactive-state.mdx#5",
+  "program": "$title = \"\"\n$priority = \"medium\"\nresetBtn = Button(\"Clear\", @Reset($title, $priority))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/reactive-state.mdx#6",
+  "program": "$showHelp = false\nhelpBtn = Button(\"Help\", @Set($showHelp, true))\nhelp = $showHelp ? Callout(\"info\", \"Tip\", \"Pick a range to update the chart.\") : null\nroot = Stack([helpBtn, help])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/reactive-state.mdx#8",
+  "program": "root = Stack([header, filter, summary, chart])\nheader = CardHeader(\"Usage\")\n$days = \"7\"\nfilter = FormControl(\"Date range\", Select(\"days\", [SelectItem(\"7\", \"7 days\"), SelectItem(\"30\", \"30 days\")], null, null, $days))\nusage = Query(\"get_usage\", {days: $days}, {rows: []})\nsummary = TextContent(\"Showing last \" + $days + \" days, \" + @Sum(usage.rows.events) + \" events\")\nchart = LineChart(usage.rows.day, [Series(\"Events\", usage.rows.events)])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/index.mdx#1",
+  "program": "$compact = false\nroot = $compact ? compactView : fullView\ncompactView = TextContent(\"3 open\")\nfullView = Card([TextContent(\"3 open tickets\")])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/index.mdx#2",
+  "program": "title = TextContent(\"Orders\")\npage = Card([title])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/index.mdx#3",
+  "program": "root = Card([total])\ntotal = TextContent(\"Total: \" + @Total(items))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/index.mdx#4",
+  "program": "askBtn = Button(\"Tell me more\", @ToAssistant(\"Tell me more about this order\"))\nsaveBtn = Button(\"Save\", Action([@Run(save), @Run(orders), @Reset($note)]))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/v0.1.mdx#0",
+  "program": "root = Root([header, chart])           // 1. Entry Point\nheader = Header(\"Q4 Revenue\", \"YTD\")   // 2. Component Call\nchart = BarChart(labels, [s1, s2])     // 3. Forward Reference\nlabels = [\"Jan\", \"Feb\", \"Mar\"]         // 4. Data Definition\ns1 = Series(\"Product A\", [10, 20, 30])\ns2 = Series(\"Product B\", [5, 15, 25])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/v0.1.mdx#2",
+  "program": "h1 = Header(\"Dashboard\", \"Overview\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/v0.1.mdx#4",
+  "program": "// Valid: subtitle is undefined\nh1 = Header(\"Dashboard\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/v0.1.mdx#5",
+  "program": "root = Root([table]) // \"table\" is referenced here...\n// ... (network latency) ...\ntable = Table(rows)  // ...but defined here."
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/v0.1.mdx#6",
+  "program": "root = Root([nav, dashboard])\nnav  = Navbar(\"Acme Corp\", [link1, link2])\nlink1 = Link(\"Home\", \"/\")\nlink2 = Link(\"Settings\", \"/settings\")\n\ndashboard = Section([kpi_row, main_chart])\nkpi_row   = Grid([stat1, stat2])\nstat1     = StatCard(\"Revenue\", \"$1.2M\", \"up\")\nstat2     = StatCard(\"Users\", \"450k\", \"flat\")\n\nmain_chart = LineChart(\n  [\"Mon\", \"Tue\", \"Wed\"],\n  [Series(\"Visits\", [100, 450, 320])]\n)"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/v0.5.mdx#1",
+  "program": "data = Query(\"list\", {}, {rows: []})\ntbl = Table([Col(\"Title\", data.rows.title)])   // plucks title from each row\nkpi = TextContent(\"\" + data.total)              // access a single field"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/v0.5.mdx#3",
+  "program": "data = Query(\"tool_name\", {arg: value}, {rows: []}, 30)"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/v0.5.mdx#4",
+  "program": "result = Mutation(\"tool_name\", {title: $title})"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/specification/v0.5.mdx#5",
+  "program": "submitBtn = Button(\"Create\", Action([@Run(mutation), @Run(query), @Reset($title)]))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/syntax.mdx#1",
+  "program": "root = Stack([title, form])\ntitle = TextContent(\"Sign up\", \"large-heavy\")\nform = Form(\"signup\", actions, [nameField, emailField])\nnameField = FormControl(\"Name\", Input(\"name\", \"Your name\", \"text\", {required: true}))\nemailField = FormControl(\"Email\", Input(\"email\", \"you@example.com\", \"email\", {required: true, email: true}))\nactions = Buttons([submitBtn, cancelBtn], \"row\")\nsubmitBtn = Button(\"Submit\", @ToAssistant(\"Sign me up\"), \"primary\")\ncancelBtn = Button(\"Cancel\", @ToAssistant(\"Cancel sign up\"), \"secondary\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/troubleshooting.mdx#2",
+  "program": "// Schema: z.object({ title: z.string(), subtitle: z.string() })\n\n// Wrong: 3 args for a 2-prop schema\nh1 = Header(\"Title\", \"Sub\", \"extra\")\n\n// Correct\nh1 = Header(\"Title\", \"Sub\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/troubleshooting.mdx#3",
+  "program": "// Wrong: \"Paragraph\" is not registered\ntext = Paragraph(\"Hello world\")\n\n// Correct: use the registered name\ntext = TextContent(\"Hello world\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/troubleshooting.mdx#4",
+  "program": "// Inline\nroot = Stack([Header(\"Title\"), TextContent(\"Body\")])\n\n// References\nroot = Stack([h, t])\nh = Header(\"Title\")\nt = TextContent(\"Body\")"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/troubleshooting.mdx#5",
+  "program": "// Wrong\ncount = Count(items)\n\n// Correct\ncount = @Count(items)"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/troubleshooting.mdx#6",
+  "program": "// Wrong: Query inside Table\ntbl = Table([Col(\"Title\", Query(\"list\", {}).rows.title)])\n\n// Correct: Query as a separate statement\ndata = Query(\"list\", {}, {rows: []})\ntbl = Table([Col(\"Title\", data.rows.title)])"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/whats-new.mdx#1",
+  "program": "share = TextContent(\"Share: \" + @Percent(done, total))"
+ },
+ {
+  "source": "docs/content/docs/openui-lang/whats-new.mdx#2",
+  "program": "copyBtn = Button(\"Copy\", @CopyToClipboard(order.id))"
+ },
+ {
+  "source": "spec/language.md#4",
+  "program": "title = Header(\"Orders\")\npage = Card([title])"
+ },
+ {
+  "source": "spec/language.md#5",
+  "program": "rows = @Each(tickets.rows, \"t\", Row(t.title, Button(\"Close\", Action([@Run(close), @Set($selected, t.id)]))))"
+ },
+ {
+  "source": "spec/language.md#6",
+  "program": "$status = \"open\"\ntickets = Query(\"listTickets\", { status: $status }, { rows: [] })\nopenCount = @Count(tickets.rows)"
+ },
+ {
+  "source": "spec/language.md#7",
+  "program": "$query = \"\"\nsearch = Input(\"search\", \"Search tickets\", \"text\", null, $query)"
+ },
+ {
+  "source": "spec/overview.md#0",
+  "program": "root = Card([header, chart])\nheader = Header(\"Monthly Revenue\", \"Last 6 months\")\nchart = BarChart(labels, [series])\nlabels = [\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\"]\nseries = Series(\"Revenue\", [12000, 15000, 14000, 18000, 21000, 25000])"
+ },
+ {
+  "source": "spec/overview.md#4",
+  "program": "btn = Button(\"Save changes\", saveAction, \"primary\")"
+ },
+ {
+  "source": "spec/overview.md#5",
+  "program": "root = Card([title, kpis, refreshBtn])\ntitle = Header(\"Support Overview\")\nkpis = Stack([openCount, closedCount])\nopenCount = Metric(\"Open\", 12)\nclosedCount = Metric(\"Closed\", 8)\nrefreshBtn = Button(\"Refresh\")"
+ },
+ {
+  "source": "spec/overview.md#7",
+  "program": "approveBtn = Button(\"Approve\", @ToAssistant(\"Approve this order\", { orderId: 42 }))"
+ },
+ {
+  "source": "spec/overview.md#8",
+  "program": "closeBtn = Button(\"Close ticket\", Action([@Run(save), @Set($showModal, false), @ToAssistant(\"Ticket closed\")]))"
+ },
+ {
+  "source": "spec/overview.md#9",
+  "program": "email = Input(\"email\", \"you@company.com\", \"email\", { required: true, email: true })"
+ },
+ {
+  "source": "spec/overview.md#10",
+  "program": "contactForm = Form(\"contact\", Buttons([submitBtn]), [nameField, emailField])\nnameField = FormControl(\"Name\", Input(\"name\", \"Your name\", \"text\", { required: true }))\nemailField = FormControl(\"Email\", Input(\"email\", \"your@email.com\", \"email\", { required: true, email: true }))\nsubmitBtn = Button(\"Submit\")"
+ },
+ {
+  "source": "spec/overview.md#12",
+  "program": "header = Header(\"Weekly Revenue\", \"Last 4 weeks\")\nchart = BarChart(weekLabels, [series])\nweekLabels = [\"W1\", \"W2\", \"W3\", \"W4\"]\nseries = Series(\"Revenue\", [4800, 5300, 5100, 6200])"
+ },
+ {
+  "source": "spec/overview.md#13",
+  "program": "status = TextContent(total > 100000 ? \"On track\" : \"Behind target\")\nshare = @Round(part / total * 100, 1)"
+ },
+ {
+  "source": "spec/overview.md#14",
+  "program": "urgent = @Filter(tickets.rows, \"priority\", \"==\", \"high\")\nnewest = @Sort(urgent, \"createdAt\", \"desc\")\nrows = @Each(newest, \"t\", Row(t.title, Tag(t.priority)))"
+ },
+ {
+  "source": "spec/overview.md#15",
+  "program": "$query = \"\"\nsearch = Input(\"search\", \"Search tickets\", \"text\", null, $query)\nlabel = TextContent(\"Searching for \" + $query)"
+ },
+ {
+  "source": "spec/overview.md#16",
+  "program": "$tab = \"overview\"\npicker = Select(\"tab\", [SelectItem(\"overview\", \"Overview\"), SelectItem(\"billing\", \"Billing\")], null, null, $tab)\nbody = $tab == \"overview\" ? overviewPanel : billingPanel"
+ },
+ {
+  "source": "spec/overview.md#17",
+  "program": "$days = \"7\"\ndata = Query(\"analytics\", { days: $days }, { rows: [] })\nfilter = Select(\"days\", [SelectItem(\"7\", \"7 days\"), SelectItem(\"30\", \"30 days\")], null, null, $days)"
+ },
+ {
+  "source": "spec/overview.md#18",
+  "program": "createResult = Mutation(\"create_ticket\", { title: $title })\nsubmitBtn = Button(\"Create\", Action([@Run(createResult), @Run(tickets), @Reset($title)]))"
+ },
+ {
+  "source": "spec/overview.md#19",
+  "program": "share = TextContent(@Percent(done, total))"
+ },
+ {
+  "source": "react-ui openuiPromptOptions.examples[0]",
+  "program": "root = Stack([title, tbl])\ntitle = TextContent(\"Top Languages\", \"large-heavy\")\ntbl = Table([Col(\"Language\", langs), Col(\"Users (M)\", users), Col(\"Year\", years)])\nlangs = [\"Python\", \"JavaScript\", \"Java\", \"TypeScript\", \"Go\"]\nusers = [15.7, 14.2, 12.1, 8.5, 5.2]\nyears = [1991, 1995, 1995, 2012, 2009]"
+ },
+ {
+  "source": "react-ui openuiPromptOptions.examples[1]",
+  "program": "root = Stack([title, chart])\ntitle = TextContent(\"Q4 Revenue\", \"large-heavy\")\nchart = BarChart(labels, [s1, s2], \"grouped\")\nlabels = [\"Oct\", \"Nov\", \"Dec\"]\ns1 = Series(\"Product A\", [120, 150, 180])\ns2 = Series(\"Product B\", [90, 110, 140])"
+ },
+ {
+  "source": "react-ui openuiPromptOptions.examples[2]",
+  "program": "root = Stack([title, form])\ntitle = TextContent(\"Contact Us\", \"large-heavy\")\nform = Form(\"contact\", btns, [nameField, emailField, countryField, msgField])\nnameField = FormControl(\"Name\", Input(\"name\", \"Your name\", \"text\", { required: true, minLength: 2 }))\nemailField = FormControl(\"Email\", Input(\"email\", \"you@example.com\", \"email\", { required: true, email: true }))\ncountryField = FormControl(\"Country\", Select(\"country\", countryOpts, \"Select...\", { required: true }))\nmsgField = FormControl(\"Message\", TextArea(\"message\", \"Tell us more...\", 4, { required: true, minLength: 10 }))\ncountryOpts = [SelectItem(\"us\", \"United States\"), SelectItem(\"uk\", \"United Kingdom\"), SelectItem(\"de\", \"Germany\")]\nbtns = Buttons([Button(\"Submit\", @ToAssistant(\"Submit\"), \"primary\"), Button(\"Cancel\", @ToAssistant(\"Cancel\"), \"secondary\")])"
+ },
+ {
+  "source": "react-ui openuiPromptOptions.examples[3]",
+  "program": "root = Stack([title, tabs])\ntitle = TextContent(\"React vs Vue\", \"large-heavy\")\ntabs = Tabs([tabReact, tabVue])\ntabReact = TabItem(\"react\", \"React\", reactContent)\ntabVue = TabItem(\"vue\", \"Vue\", vueContent)\nreactContent = [TextContent(\"React is a library by Meta for building UIs.\"), Callout(\"info\", \"Note\", \"React uses JSX syntax.\")]\nvueContent = [TextContent(\"Vue is a progressive framework by Evan You.\"), Callout(\"success\", \"Tip\", \"Vue has a gentle learning curve.\")]"
+ },
+ {
+  "source": "react-ui openuiPromptOptions.examples[4]",
+  "program": "root = Stack([kpiHeader, kpiBlock, productsHeader, productCards])\nkpiHeader = InlineHeader(\"This Month\", \"Key account metrics\")\nkpiBlock = SnippetCardBlock([kpi1, kpi2, kpi3])\nkpi1 = SnippetCardItem(\"revenue\", kpi1lhs, kpi1rhs)\nkpi1lhs = IconText(kpi1icon, \"neutral\", \"m\", \"Revenue\", \"Month to date\", false, \"horizontal\")\nkpi1icon = Icon(\"circle-dollar-sign\", \"finance\")\nkpi1rhs = BoldText(\"number\", \"$48,200\", \"+8.1%\", \"metric\")\nkpi2 = SnippetCardItem(\"active-users\", kpi2lhs, kpi2rhs)\nkpi2lhs = IconText(kpi2icon, \"neutral\", \"m\", \"Active Users\", \"This month\", false, \"horizontal\")\nkpi2icon = Icon(\"users\", \"people\")\nkpi2rhs = BoldText(\"number\", \"1,204\", \"+3.4%\", \"metric\")\nkpi3 = SnippetCardItem(\"churn\", kpi3lhs, kpi3rhs)\nkpi3lhs = IconText(kpi3icon, \"neutral\", \"m\", \"Churn\", \"This month\", false, \"horizontal\")\nkpi3icon = Icon(\"user-minus\", \"people\")\nkpi3rhs = BoldText(\"number\", \"1.8%\", \"-0.3%\", \"metric\")\nproductsHeader = InlineHeader(\"Top Products\", \"By units sold\")\nproductCards = CompositeCardBlock([p1, p2])\np1 = CompositeCardItem(\"widget-pro\", p1header, [p1body], p1footer)\np1header = IconText(p1icon, \"neutral\", \"m\", \"Widget Pro\", \"Best seller\", true, \"horizontal\")\np1icon = Icon(\"package\", \"shopping\")\np1body = MetricIndicatorInline(\"2,410 units\", \"Sold this month\", { direction: \"up\", value: 12 })\np1footer = { price: BoldText(\"text\", \"$29.00\"), button: p1btn }\np1btn = Button(\"View Details\", @ToAssistant(\"Show details for Widget Pro\"), \"secondary\")\np2 = CompositeCardItem(\"widget-mini\", p2header, [p2body], p2footer)\np2header = IconText(p2icon, \"neutral\", \"m\", \"Widget Mini\", \"New arrival\", true, \"horizontal\")\np2icon = Icon(\"box\", \"shopping\")\np2body = MetricIndicatorInline(\"980 units\", \"Sold this month\", { direction: \"up\", value: 4 })\np2footer = { price: BoldText(\"text\", \"$14.00\"), button: p2btn }\np2btn = Button(\"View Details\", @ToAssistant(\"Show details for Widget Mini\"), \"secondary\")"
+ },
+ {
+  "source": "react-ui openuiPromptOptions.examples[5]",
+  "program": "root = Stack([tableHeader, editTable, formHeader, prefsForm])\ntableHeader = InlineHeader(\"Team Roster\", \"Click a cell to edit\")\neditTable = EditableTable(\"roster\", [colName, colRole, colStart], [row1, row2])\ncolName = { type: \"text\", key: \"name\", header: \"Name\" }\ncolRole = { type: \"select\", key: \"role\", header: \"Role\", options: [roleEng, roleDesign] }\nroleEng = { value: \"eng\", label: \"Engineering\" }\nroleDesign = { value: \"design\", label: \"Design\" }\ncolStart = { type: \"date-single\", key: \"start\", header: \"Start Date\" }\nrow1 = { id: \"1\", values: [\"Alex Kim\", \"eng\", \"2024-01-15\"] }\nrow2 = { id: \"2\", values: [\"Jamie Lee\", \"design\", \"2024-03-02\"] }\nformHeader = InlineHeader(\"Preferences\", \"Tell us how you like to work\")\nprefsForm = Form(\"prefs\", formButtons, [fc1, fc2])\nfc1 = FormControl(\"Working Style\", styleCards, \"Pick the one that fits best\")\nstyleCards = OptionCards(\"style\", \"single\", [style1, style2])\nstyle1 = OptionCard(\"focused\", \"Deep Focus\", \"Long uninterrupted blocks\", style1icon)\nstyle1icon = Icon(\"target\", \"tools\")\nstyle2 = OptionCard(\"collab\", \"Collaborative\", \"Frequent pairing and syncs\", style2icon)\nstyle2icon = Icon(\"users\", \"people\")\nfc2 = FormControl(\"Tools\", toolChips, \"Select all that apply\")\ntoolChips = Chips(\"tools\", \"multiple\", [tool1, tool2, tool3])\ntool1 = ChipItem(\"figma\", \"Figma\", tool1icon)\ntool1icon = Icon(\"figma\", \"design\")\ntool2 = ChipItem(\"slack\", \"Slack\", tool2icon)\ntool2icon = Icon(\"message-square\", \"communication\")\ntool3 = ChipItem(\"notion\", \"Notion\", tool3icon)\ntool3icon = Icon(\"notebook\", \"text\")\nformButtons = Buttons([Button(\"Save\", @ToAssistant(\"Save preferences\"), \"primary\")])"
+ }
+]

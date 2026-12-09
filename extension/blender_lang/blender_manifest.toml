@@ -1,0 +1,23 @@
+schema_version = "1.0.0"
+
+id = "blender_lang"
+version = "1.0.0"
+name = "Blender Lang"
+tagline = "AI answers as native Blender panels, streamed from OpenUI Lang"
+maintainer = "Marc Donovici"
+type = "add-on"
+website = "https://github.com/Marc-Dvci/blender-lang"
+tags = ["User Interface", "3D View"]
+
+blender_version_min = "4.2.0"
+license = ["SPDX:MIT"]
+
+wheels = ["./wheels/openui_lang-1.0.0-py3-none-any.whl"]
+
+[permissions]
+network = "Streams answers from the model endpoint you configure"
+files = "Saves and replays recorded answers"
+clipboard = "Copies values when an answer asks for it"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc", "/.git/"]

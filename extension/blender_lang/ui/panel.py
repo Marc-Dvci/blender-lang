@@ -1,0 +1,156 @@
+"""The sidebar panel: the conversation, each answer drawn natively, and the question box."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import bpy
+
+from .. import engine, preferences, replay
+from ..render import draw, text
+from ..render.context import DrawContext
+from ..session import SESSION, Answer
+
+EXAMPLE_PROMPTS = (
+    ("Make the selected object glossy blue ceramic", "MATERIAL"),
+    ("Why is this scene slow to render?", "RENDER_STILL"),
+    ("Make a turntable of the mug", "CAMERA_DATA"),
+)
+
+
+def _details(layout: bpy.types.UILayout, answer: Answer) -> None:
+    row = layout.row(align=True)
+    row.active = False
+    parts = [f"{answer.statement_count} statements"]
+    if answer.stats is not None:
+        if answer.stats.time_to_first_token is not None:
+            parts.append(f"first {answer.stats.time_to_first_token:.2f} s")
+        if answer.stats.duration is not None:
+            parts.append(f"done {answer.stats.duration:.2f} s")
+    errors = answer.errors()
+    if errors and not answer.streaming:
+        parts.append(f"{len(errors)} error{'s' if len(errors) > 1 else ''}")
+    fixed = sum(len(r["problems"]) for r in answer.repairs)
+    if fixed:
+        parts.append(f"{fixed} fixed in edit mode")
+    row.label(text=" · ".join(parts), icon="INFO")
+    op = row.operator("blender_lang.view_source", text="", icon="TEXT", emboss=False)
+    op.answer_id = answer.id
+    if answer.recording and not answer.streaming:
+        op = row.operator("blender_lang.save_recording", text="", icon="FILE_TICK", emboss=False)
+        op.answer_id = answer.id
+    if errors and not answer.streaming:
+        col = layout.column(align=True)
+        for error in errors[:6]:
+            line = col.row()
+            line.alert = True
+            line.label(text=f"{error.get('code')}: {error.get('statementId') or ''} {error.get('message') or ''}"[:120], icon="ERROR")
+
+
+def draw_answer(layout: bpy.types.UILayout, answer: Answer, width: float, show_details: bool) -> None:
+    question = layout.row()
+    question.active = False
+    text.label(question, answer.prompt, width, icon="USER")
+    body = layout.column()
+    root = engine.root(answer.tree)
+    if root is not None:
+        draw.draw_value(DrawContext(answer=answer, layout=body, width=width), root)
+    elif answer.streaming:
+        body.label(text="Thinking…", icon="SORTTIME")
+    if answer.streaming and root is not None:
+        tail = layout.row()
+        tail.active = False
+        if answer.repairs:
+            problems = answer.repairs[-1]["problems"]
+            first = problems[0].get("message") or problems[0].get("code") if problems else ""
+            text.label(tail, f"Fixing {len(problems)}: {first}", width, icon="TOOL_SETTINGS")
+        else:
+            tail.label(text=f"Streaming · {answer.statement_count} statements", icon="SORTTIME")
+    if answer.error:
+        row = layout.row()
+        row.alert = True
+        text.label(row, answer.error, width, icon="ERROR")
+    if show_details and not answer.streaming:
+        _details(layout, answer)
+
+
+class BLENDERLANG_PT_main(bpy.types.Panel):
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "OpenUI"
+    bl_label = "Blender Lang"
+
+    def draw_header(self, _context: bpy.types.Context) -> None:
+        self.layout.label(text="", icon="SHADERFX")
+
+    def draw(self, context: bpy.types.Context) -> None:
+        layout = self.layout
+        prefs = preferences.get(context)
+        width = float(context.region.width)
+        if not SESSION.answers:
+            self._welcome(layout, width)
+        for index, answer in enumerate(SESSION.answers):
+            last = index == len(SESSION.answers) - 1
+            header, body = layout.panel(f"blang_answer_{answer.id}", default_closed=not last)
+            header.label(text=answer.prompt[:48] + ("…" if len(answer.prompt) > 48 else ""))
+            if body is not None:
+                draw_answer(body, answer, width, prefs.show_source)
+        layout.separator()
+        self._composer(layout, context)
+
+    def _welcome(self, layout: bpy.types.UILayout, width: float) -> None:
+        col = layout.column()
+        text.label(col, "Ask about your scene. Answers arrive as Blender panels you can use: sliders bound to your "
+                   "materials, tables of your objects, buttons that change the scene.", width, dim=True)
+        col.separator()
+        for prompt, icon in EXAMPLE_PROMPTS:
+            op = col.operator("blender_lang.send", text=prompt, icon=icon)
+            op.prompt = prompt
+        if replay.examples():
+            col.separator()
+            col.operator_menu_enum("blender_lang.replay", "recording", text="Replay a recorded answer", icon="PLAY")
+
+    def _composer(self, layout: bpy.types.UILayout, context: bpy.types.Context) -> None:
+        wm = context.window_manager
+        col = layout.column(align=True)
+        options: dict[str, Any] = {"text": "", "icon": "SHADERFX"}
+        if _HAS_PLACEHOLDER:
+            options["placeholder"] = "Ask about the scene"
+        col.prop(wm, "blender_lang_prompt", **options)
+        row = col.row(align=True)
+        if SESSION.busy:
+            row.operator("blender_lang.stop", text="Stop", icon="CANCEL")
+        else:
+            op = row.operator("blender_lang.send", text="Send", icon="FORWARD")
+            op.refine = wm.blender_lang_refine
+        row.prop(wm, "blender_lang_refine", text="", icon="GREASEPENCIL", toggle=True)
+        row.operator("blender_lang.clear", text="", icon="TRASH")
+        if wm.blender_lang_refine and SESSION.answers:
+            hint = layout.row()
+            hint.active = False
+            hint.label(text="Edits the last answer in place", icon="INFO")
+
+
+_HAS_PLACEHOLDER = "placeholder" in {p.identifier for p in bpy.types.UILayout.bl_rna.functions["prop"].parameters}
+
+
+def _send_on_enter(wm: Any, context: bpy.types.Context) -> None:
+    if wm.blender_lang_prompt.strip() and not SESSION.busy:
+        bpy.ops.blender_lang.send(refine=wm.blender_lang_refine)
+
+
+def register() -> None:
+    bpy.types.WindowManager.blender_lang_prompt = bpy.props.StringProperty(
+        name="Question", description="Press Enter to send", update=_send_on_enter
+    )
+    bpy.types.WindowManager.blender_lang_refine = bpy.props.BoolProperty(
+        name="Refine", description="Edit the last answer in place instead of adding a new one"
+    )
+
+
+def unregister() -> None:
+    del bpy.types.WindowManager.blender_lang_prompt
+    del bpy.types.WindowManager.blender_lang_refine
+
+
+classes = (BLENDERLANG_PT_main,)

@@ -1,0 +1,258 @@
+"""Tests that run inside Blender, on the installed extension and the demo scene.
+
+Run them with ``python scripts/blender_tests.py`` (it builds and installs the extension into an
+isolated Blender user folder, then runs this file with ``blender -b``).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import importlib
+import json
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from typing import Any
+
+import bpy
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+from recorder import Layout  # noqa: E402
+
+MODULE = "bl_ext.user_default.blender_lang"
+
+
+def module(name: str) -> Any:
+    return importlib.import_module(f"{MODULE}.{name}")
+
+
+class ExtensionTest(unittest.TestCase):
+    maxDiff = None
+    session: Any
+    engine: Any
+    draw: Any
+    fields: Any
+    loop: Any
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        bpy.ops.wm.open_mainfile(filepath=str(ROOT / "examples" / "studio.blend"))
+        bpy.ops.preferences.addon_enable(module=MODULE)
+        cls.session = module("session")
+        cls.engine = module("engine")
+        cls.draw = module("render.draw")
+        cls.fields = module("render.fields")
+        cls.loop = module("loop")
+        cls.context_module = module("render.context")
+
+    def setUp(self) -> None:
+        self.session.SESSION.clear()
+
+    # ─── helpers ───────────────────────────────────────────────────────────
+
+    def answer(self, program: str, streaming: bool = False) -> Any:
+        answer = self.session.Answer(prompt="test")
+        answer.text = program
+        answer.streaming = streaming
+        self.session.SESSION.answers.append(answer)
+        answer.update()
+        return answer
+
+    def render(self, answer: Any) -> Layout:
+        """Draw twice, as Blender does after new field properties are registered."""
+        layout = Layout()
+        for _ in range(2):
+            layout = Layout()
+            ctx = self.context_module.DrawContext(answer=answer, layout=layout, width=420.0)
+            self.draw.draw_value(ctx, self.engine.root(answer.tree))
+            self.fields.flush()
+        return layout
+
+    def settle(self, answer: Any) -> None:
+        for _ in range(20):
+            self.loop._step()
+            if answer.dirty:
+                answer.update()
+        self.loop.get_loop().run_until_complete(answer._runtime.driver.settled())
+        answer.update()
+
+    def button_key(self, answer: Any, label: str) -> str:
+        for key, entry in answer._actions.items():
+            if entry.label == label:
+                return str(key)
+        raise AssertionError(f"no button {label!r} in {[e.label for e in answer._actions.values()]}")
+
+    # ─── library ───────────────────────────────────────────────────────────
+
+    def test_every_library_component_has_a_native_draw_function(self) -> None:
+        spec = module("library").library_spec()
+        missing = sorted(set(spec["components"]) - set(self.draw.REGISTRY))
+        self.assertEqual(missing, [])
+        self.assertEqual(len(spec["components"]), 88)
+
+    def test_system_prompt_teaches_the_blender_group_and_scene_tools(self) -> None:
+        prompt = self.engine.system_prompt()
+        self.assertIn("### Blender", prompt)
+        self.assertIn("Prop(path: string", prompt)
+        self.assertIn("heaviest_objects", prompt)
+        self.assertIn("@SelectObjects", prompt)
+
+    # ─── drawing ───────────────────────────────────────────────────────────
+
+    def test_gallery_of_all_components_draws_natively(self) -> None:
+        program = (ROOT / "extension" / "blender_lang" / "examples" / "gallery.oui").read_text(encoding="utf-8")
+        answer = self.answer(program)
+        layout = self.render(answer)
+        self.assertEqual(answer.render_errors, {})
+        self.assertEqual(answer.errors(), [])
+        kinds = {leaf["call"] for leaf in layout.walk()}
+        for call in ("label", "prop", "operator", "progress", "template_icon", "template_preview", "template_node_inputs", "template_color_picker"):
+            self.assertIn(call, kinds)
+        self.assertGreater(len(layout.calls("prop")), 20)
+
+    def test_gallery_streams_frame_by_frame(self) -> None:
+        program = (ROOT / "extension" / "blender_lang" / "examples" / "gallery.oui").read_text(encoding="utf-8")
+        answer = self.answer("", streaming=True)
+        timings = []
+        for start in range(0, len(program), 23):
+            answer.text += program[start : start + 23]
+            began = time.perf_counter()
+            answer.update()
+            self.render(answer)
+            timings.append(time.perf_counter() - began)
+            self.assertEqual(answer.render_errors, {}, f"after {start + 23} characters")
+        answer.streaming = False
+        answer.update()
+        self.render(answer)
+        timings.sort()
+        report = {
+            "frames": len(timings),
+            "characters": len(program),
+            "median_ms": round(1000 * timings[len(timings) // 2], 2),
+            "p95_ms": round(1000 * timings[int(len(timings) * 0.95)], 2),
+            "blender": bpy.app.version_string,
+        }
+        (ROOT / "tests" / "blender" / "streaming-report.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+
+    # ─── bindings ──────────────────────────────────────────────────────────
+
+    def test_prop_binds_the_real_material_socket(self) -> None:
+        path = "materials['Mug Glaze'].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value"
+        layout = self.render(self.answer(f'root = Stack([p])\np = Prop("{path}", "Roughness", true)'))
+        props = layout.calls("prop")
+        self.assertEqual(len(props), 1)
+        self.assertEqual(props[0]["args"]["prop"], "default_value")
+        self.assertTrue(props[0]["args"]["slider"])
+
+    def test_prop_paths_only_reach_rna_properties(self) -> None:
+        paths = module("scene.paths")
+        for bad in ("bpy.ops.wm.quit_blender", "__import__('os')", "objects['Mug'].__class__", "object", "nothing.here"):
+            with self.assertRaises(paths.PathError, msg=bad):
+                paths.resolve(bad)
+        self.assertEqual(paths.resolve("objects['Mug'].location[2]").index, 2)
+
+    def test_typed_value_reaches_openui_state(self) -> None:
+        answer = self.answer('root = Stack([f])\nf = Form("f", Buttons([]), [FormControl("Name", Input("name"))])')
+        layout = self.render(answer)
+        ident = next(p["args"]["prop"] for p in layout.calls("prop"))
+        setattr(bpy.context.window_manager.blender_lang_fields, ident, "Turntable")
+        self.assertEqual(answer.view.get_field_value("f", "name"), "Turntable")
+        self.assertEqual(getattr(bpy.context.window_manager.blender_lang_fields, ident), "Turntable")
+
+    def test_binding_and_set_action_update_each_other(self) -> None:
+        answer = self.answer(
+            'root = Stack([s, b])\n$n = [64]\ns = Slider("n", "discrete", 0, 128, 1, [64], "N", null, $n)\nb = Button("Max", @Set($n, [128]))'
+        )
+        self.render(answer)
+        self.assertTrue(answer.press(self.button_key(answer, "Max")))
+        self.settle(answer)
+        self.assertEqual(answer.view.store.get("$n"), [128])
+
+    # ─── actions and tools ─────────────────────────────────────────────────
+
+    def test_mutation_button_changes_the_scene(self) -> None:
+        answer = self.answer(
+            'root = Stack([b])\nm = Mutation("add_modifier", {object: "Mug", type: "DECIMATE", settings: {ratio: 0.5}})\n'
+            'b = Button("Decimate", @Run(m))'
+        )
+        self.render(answer)
+        before = len(bpy.data.objects["Mug"].modifiers)
+        self.assertTrue(answer.press(self.button_key(answer, "Decimate")))
+        self.settle(answer)
+        modifiers = bpy.data.objects["Mug"].modifiers
+        self.assertEqual(len(modifiers), before + 1)
+        self.assertAlmostEqual(modifiers[-1].ratio, 0.5)
+        modifiers.remove(modifiers[-1])
+
+    def test_query_result_fills_a_table(self) -> None:
+        answer = self.answer(
+            'root = Stack([t])\nq = Query("heaviest_objects", {limit: 3}, {rows: []})\nt = Table([Col("Object", q.rows.name), Col("Faces", q.rows.faces, "number")])'
+        )
+        self.render(answer)
+        self.settle(answer)
+        texts = self.render(answer).texts()
+        self.assertIn("Clay Sculpt", texts)
+
+    def test_validation_stops_a_submit_and_shows_the_rule(self) -> None:
+        answer = self.answer(
+            'root = Stack([f])\nf = Form("f", Buttons([Button("Send", @ToAssistant("go"), "primary")]), '
+            '[FormControl("Name", Input("name", "", "text", {required: true}))])'
+        )
+        self.render(answer)
+        self.assertFalse(answer.press(self.button_key(answer, "Send")))
+        self.assertIn(("f", "name"), answer.field_errors)
+        self.assertEqual(len(self.session.SESSION.answers), 1)
+
+    def test_custom_action_selects_objects(self) -> None:
+        answer = self.answer('root = Stack([b])\nb = Button("Pick the table", @SelectObjects(["Table"]))')
+        self.render(answer)
+        self.assertTrue(answer.press(self.button_key(answer, "Pick the table")))
+        self.settle(answer)
+        self.assertTrue(bpy.data.objects["Table"].select_get())
+        self.assertFalse(bpy.data.objects["Mug"].select_get())
+
+    def test_edit_mode_patch_replaces_only_the_named_statements(self) -> None:
+        base = self.answer('root = Stack([t, u])\nt = TextContent("Old")\nu = TextContent("Kept")')
+        edit = self.session.Answer(prompt="refine", base_program=base.program)
+        edit.text = 't = TextContent("New")'
+        edit.streaming = False
+        edit.update()
+        texts = self.render(edit).texts()
+        self.assertIn("New", texts)
+        self.assertIn("Kept", texts)
+        self.assertNotIn("Old", texts)
+
+    def test_problems_name_the_statements_a_repair_must_fix(self) -> None:
+        answer = self.answer(
+            'root = Stack([a, b, c, d])\na = Prop("scene.render.use_denoise", "Denoise")\n'
+            'b = Prop("objects[\'Key\'].energy", "Key")\nc = SceneObject("Teapot")\nd = OperatorButton("wm.quit_blender")'
+        )
+        found = {p["statementId"]: p["message"] for p in self.engine.problems(answer)}
+        self.assertEqual(sorted(found), ["a", "c", "d"])  # b resolves to objects['Key'].data.energy
+        self.assertIn("use_denoise", found["a"])
+
+    # ─── replay ────────────────────────────────────────────────────────────
+
+    def test_recorded_answer_replays_with_its_chunks(self) -> None:
+        replay = module("replay")
+        recording = replay.Recording(prompt="hello", chunks=[(0.0, "root = Stack([t])\n"), (0.01, 't = TextContent("Hi")')])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "r.json"
+            replay.save(recording, path)
+            loaded = replay.load(path)
+        answer = self.session.SESSION.replay(loaded)
+        event_loop = self.loop.get_loop()
+        event_loop.run_until_complete(asyncio.sleep(0.1))
+        answer.update()
+        self.assertFalse(answer.streaming)
+        self.assertIn("Hi", self.render(answer).texts())
+
+
+if __name__ == "__main__":
+    argv = [sys.argv[0]] + (sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
+    result = unittest.main(argv=argv, exit=False, verbosity=2).result
+    sys.exit(0 if result.wasSuccessful() else 1)

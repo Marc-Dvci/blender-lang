@@ -1,0 +1,355 @@
+"""The conversation in the sidebar: questions, streamed answers, and what their buttons do.
+
+Each answer owns one OpenUI renderer runtime (through ``engine``). Streamed text goes into it chunk
+by chunk; the panel draws its latest tree on every redraw. Button presses run the answer's action
+plans on the extension's event loop; ``@ToAssistant`` steps come back here as new questions, with
+the form state as context, and edit-mode refinements patch the answer in place.
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+import bpy
+
+from . import engine, llm, loop, preferences, replay
+from .render import fields
+from .scene import context as scene_context
+
+_ids = itertools.count(1)
+
+# Edit-mode rounds an answer may use to fix problems found when it ends.
+MAX_REPAIRS = 1
+
+
+@dataclass(slots=True)
+class ActionEntry:
+    label: str
+    form: str | None
+    action: Any
+    variant: str
+
+
+@dataclass
+class Answer:
+    """One question and its streamed, rendered answer."""
+
+    prompt: str
+    id: str = field(default_factory=lambda: f"a{next(_ids)}")
+    text: str = ""
+    streaming: bool = True
+    error: str | None = None
+    base_program: str | None = None  # set when this answer is an edit of an earlier one
+    stats: llm.StreamStats | None = None
+    created: float = field(default_factory=time.time)
+    ui: dict[str, Any] = field(default_factory=dict)
+    field_errors: dict[tuple[str | None, str], str] = field(default_factory=dict)
+    render_errors: dict[str, str] = field(default_factory=dict)
+    tree: Any = None
+    view: Any = None
+    stream: llm.Stream | None = None
+    request: str = ""  # what was sent with the question (scene context included), reused by repairs
+    recording: list[tuple[float, str]] = field(default_factory=list)
+    repairs: list[dict[str, Any]] = field(default_factory=list)
+    _actions: dict[str, ActionEntry] = field(default_factory=dict)
+    _callbacks: dict[str, Callable[[], None]] = field(default_factory=dict)
+    _validators: dict[tuple[str | None, str], tuple[Any, Callable[[], Any]]] = field(default_factory=dict)
+    _runtime: Any = None
+    _dirty: bool = True
+
+    # ─── rendering ─────────────────────────────────────────────────────────
+
+    @property
+    def program(self) -> str:
+        """The program the renderer sees: the streamed text, or the earlier answer with it merged in."""
+        if self.base_program is None:
+            return self.text
+        return engine.merge(self.base_program, self.text)
+
+    def update(self) -> None:
+        """Render the latest text (called after chunks arrive and when state changes)."""
+        if self._runtime is None:
+            self._runtime = engine.new_runtime(self, on_change=self.mark_dirty)
+        self.tree, self.view = engine.render(self._runtime, self.program, self.streaming)
+        self._dirty = False
+
+    def mark_dirty(self) -> None:
+        self._dirty = True
+
+    @property
+    def dirty(self) -> bool:
+        return self._dirty
+
+    @property
+    def statement_count(self) -> int:
+        return engine.statement_count(self.tree)
+
+    def errors(self) -> list[dict[str, Any]]:
+        return engine.errors(self._runtime) if self._runtime is not None else []
+
+    # ─── registries filled during draw ─────────────────────────────────────
+
+    def register_action(self, key: str, label: str, form: str | None, action: Any, variant: str) -> str:
+        self._actions[key] = ActionEntry(label=label, form=form, action=action, variant=variant)
+        return key
+
+    def register_callback(self, key: str, fn: Callable[[], None]) -> str:
+        self._callbacks[key] = fn
+        return key
+
+    def register_validator(self, form: str | None, name: str, rules: Any, get: Callable[[], Any]) -> None:
+        self._validators[(form, name)] = (rules, get)
+
+    def report_render_error(self, key: str, component: str, error: Exception, trace: str) -> None:
+        self.render_errors[key] = f"{component}: {error}"
+
+    def on_field_edit(self, form: str | None, name: str) -> None:
+        self.field_errors.pop((form, name), None)
+
+    # ─── interactions ──────────────────────────────────────────────────────
+
+    def run_callback(self, key: str) -> None:
+        fn = self._callbacks.get(key)
+        if fn is not None:
+            fn()
+            self.mark_dirty()
+
+    def validate_form(self, form: str | None) -> bool:
+        """Check every field of ``form`` that declared rules; failing fields show their message."""
+        ok = True
+        for (field_form, name), (rules, get) in self._validators.items():
+            if field_form != form:
+                continue
+            message = engine.validate(get(), rules)
+            if message:
+                self.field_errors[(form, name)] = message
+                ok = False
+            else:
+                self.field_errors.pop((form, name), None)
+        return ok
+
+    def press(self, key: str) -> bool:
+        """Run the action of the button registered under ``key``. False when validation stopped it."""
+        entry = self._actions.get(key)
+        if entry is None or self.view is None:
+            return False
+        if entry.form and entry.variant == "primary" and engine.needs_validation(entry.action):
+            if not self.validate_form(entry.form):
+                return False
+        # Run the plan now, so the operator that pressed the button owns the undo step.
+        engine.trigger(self.view, entry.label, entry.form, entry.action)
+        self.mark_dirty()
+        return True
+
+
+class Session:
+    """The sidebar conversation. One per Blender session."""
+
+    def __init__(self) -> None:
+        self.answers: list[Answer] = []
+        self.prompt_history: list[dict[str, str]] = []
+
+    @property
+    def busy(self) -> bool:
+        return any(a.streaming for a in self.answers)
+
+    def find(self, answer_id: str) -> Answer | None:
+        return next((a for a in self.answers if a.id == answer_id), None)
+
+    def clear(self) -> None:
+        for answer in self.answers:
+            if answer.stream is not None:
+                answer.stream.cancel()
+            fields.release(answer.id)
+            engine.dispose(answer)
+        self.answers.clear()
+        self.prompt_history.clear()
+
+    # ─── asking ────────────────────────────────────────────────────────────
+
+    def ask(self, prompt: str, context: Any = None, edit_of: Answer | None = None) -> Answer:
+        """Send ``prompt`` with the scene context and stream the answer into a new panel entry."""
+        scene = scene_context.summarize()
+        content = prompt
+        if context is not None:
+            content += "\n\nContext from the interface: " + (context if isinstance(context, str) else json.dumps(context))
+        content += "\n\nScene context: " + json.dumps(scene, separators=(",", ":"))
+        answer = Answer(prompt=prompt)
+        if edit_of is not None:
+            answer.base_program = edit_of.program
+            content += "\n\nCurrent program:\n" + edit_of.program
+        self.answers.append(answer)
+        answer.request = content
+        messages = [{"role": "system", "content": engine.system_prompt(edit_mode=edit_of is not None)}]
+        messages += self.prompt_history[-6:]
+        messages.append({"role": "user", "content": content})
+        self._stream(answer, messages, answer.recording)
+        return answer
+
+    def _stream(self, answer: Answer, messages: list[dict[str, str]], recording: list[tuple[float, str]]) -> None:
+        started = time.perf_counter()
+
+        def on_delta(text: str) -> None:
+            recording.append((time.perf_counter() - started, text))
+            answer.text += text
+            answer.mark_dirty()
+
+        def on_done(stats: llm.StreamStats) -> None:
+            if answer.stats is None:
+                answer.stats = stats
+            self._finish(answer)
+
+        def on_error(message: str) -> None:
+            answer.error = message
+            self._finish(answer)
+
+        answer.stream = llm.Stream(preferences.get().endpoint(), messages, on_delta, on_done, on_error)
+        answer.stream.start()
+
+    def _finish(self, answer: Answer) -> None:
+        answer.streaming = False
+        answer.update()
+        found = engine.problems(answer) if answer.error is None else []
+        if found and len(answer.repairs) < MAX_REPAIRS:
+            self._repair(answer, found)
+            return
+        self.prompt_history.append({"role": "user", "content": answer.prompt})
+        self.prompt_history.append({"role": "assistant", "content": answer.program})
+
+    def _repair(self, answer: Answer, found: list[dict[str, Any]]) -> None:
+        """Send the problems back in edit mode; the corrected statements merge into the answer."""
+        listed = "\n".join(f"- {p.get('statementId') or 'program'}: {p.get('code')}: {p.get('message')}" for p in found)
+        content = (
+            f"{answer.request}\n\nCurrent program:\n{answer.program}\n\n"
+            f"These statements have problems:\n{listed}\n\n"
+            "Reply with only the corrected statements, keeping their names. Use only paths and names from the scene context."
+        )
+        chunks: list[tuple[float, str]] = []
+        answer.repairs.append({"problems": found, "chunks": chunks})
+        answer.base_program = answer.program
+        answer.text = ""
+        answer.streaming = True
+        answer.mark_dirty()
+        messages = [
+            {"role": "system", "content": engine.system_prompt(edit_mode=True)},
+            {"role": "user", "content": content},
+        ]
+        self._stream(answer, messages, chunks)
+
+    def replay(self, recording: replay.Recording, speed: float = 1.0) -> Answer:
+        """Stream a recorded answer, and its repairs, with their original timing (no model or key)."""
+        answer = Answer(prompt=recording.prompt)
+        self.answers.append(answer)
+
+        def on_delta(text: str) -> None:
+            answer.text += text
+            answer.mark_dirty()
+
+        def play_repair(index: int) -> None:
+            answer.streaming = False
+            answer.update()
+            if index >= len(recording.repairs):
+                answer.stats = llm.StreamStats(
+                    started=0.0,
+                    first_token=recording.first_token,
+                    finished=recording.duration,
+                    chunks=len(recording.chunks),
+                    characters=sum(len(c) for _, c in recording.chunks),
+                )
+                answer.mark_dirty()
+                return
+            repair = recording.repairs[index]
+            answer.repairs.append(repair)
+            answer.base_program = answer.program
+            answer.text = ""
+            answer.streaming = True
+            replay.play_chunks(repair["chunks"], on_delta, lambda: play_repair(index + 1), speed)
+
+        replay.play_chunks(recording.chunks, on_delta, lambda: play_repair(0), speed)
+        return answer
+
+    def stop(self) -> None:
+        for answer in self.answers:
+            if answer.streaming and answer.stream is not None:
+                answer.stream.cancel()
+                answer.streaming = False
+                answer.error = "Stopped"
+                answer.mark_dirty()
+
+    # ─── events from answers ───────────────────────────────────────────────
+
+    def on_action(self, answer: Answer, event: dict[str, Any]) -> None:
+        """Host side of OpenUI action events (spec section 6)."""
+        kind = event.get("type")
+        params = event.get("params") or {}
+        if kind == "continue_conversation":
+            message = event.get("humanFriendlyMessage") or params.get("message") or "Continue"
+            context: dict[str, Any] = {}
+            if params.get("context") is not None:
+                context["context"] = params["context"]
+            if event.get("formState"):
+                context["form"] = event["formState"]
+            self.ask(str(message), context or None)
+        elif kind == "open_url" and params.get("url"):
+            bpy.ops.wm.url_open(url=str(params["url"]))
+        elif kind == "SelectObjects":
+            names = params.get("names") or []
+            from .scene import tools
+
+            tools.select_objects({"names": names})
+        elif kind == "FrameSelected":
+            _in_view3d(lambda: bpy.ops.view3d.view_selected())
+        elif kind == "PlayAnimation":
+            _in_view3d(lambda: bpy.ops.screen.animation_play())
+        elif kind == "CopyToClipboard":
+            bpy.context.window_manager.clipboard = str(params.get("text", ""))
+
+
+def _in_view3d(fn: Callable[[], Any]) -> None:
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == "VIEW_3D":
+                region = next((r for r in area.regions if r.type == "WINDOW"), None)
+                with bpy.context.temp_override(window=window, area=area, region=region):
+                    fn()
+                return
+
+
+SESSION = Session()
+
+
+def tick() -> bool:
+    """Run after every loop step: re-render answers that changed and redraw the sidebar."""
+    changed = False
+    for answer in SESSION.answers:
+        if answer.dirty:
+            answer.update()
+            changed = True
+    if fields.flush():
+        changed = True
+    if changed:
+        redraw()
+    return SESSION.busy
+
+
+def redraw() -> None:
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type == "VIEW_3D":
+                for region in area.regions:
+                    if region.type == "UI":
+                        region.tag_redraw()
+
+
+def register() -> None:
+    loop.add_tick_hook(tick)
+
+
+def unregister() -> None:
+    SESSION.clear()
+    loop.remove_tick_hook(tick)

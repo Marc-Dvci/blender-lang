@@ -7,7 +7,7 @@ from typing import Any
 
 from ... import engine
 from .. import icons, images, text
-from ..context import DrawContext
+from ..context import BOX, DrawContext
 from ..draw import component, draw_value
 from . import common
 
@@ -149,7 +149,7 @@ def _block(ctx: DrawContext, p: dict[str, Any], item_type: str, draw_item: Any) 
     for index, item in shown:
         props = common.props(item)
         box = grid.box().column()
-        title = draw_item(ctx.at(layout=box, key=index), props)
+        title = draw_item(ctx.at(layout=box, key=index, inset=BOX), props)
         if p.get("action") is not None:
             action = with_item_context(
                 p["action"], {"itemIndex": index, "itemId": props.get("id"), "itemTitle": title}
@@ -265,7 +265,7 @@ def _register_items() -> None:
     for name, fn in _ITEMS.items():
 
         def draw_item(ctx: DrawContext, p: dict[str, Any], fn: Any = fn) -> None:
-            fn(ctx.at(layout=ctx.layout.box().column()), p)
+            fn(ctx.at(layout=ctx.layout.box().column(), inset=BOX), p)
 
         component(name)(draw_item)
 

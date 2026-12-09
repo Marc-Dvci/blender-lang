@@ -6,7 +6,7 @@ from typing import Any
 
 from ... import engine
 from .. import fields
-from ..context import DrawContext
+from ..context import BOX, DrawContext
 from ..draw import component, draw_children, draw_value
 from . import common
 
@@ -73,7 +73,7 @@ def tabs(ctx: DrawContext, p: dict[str, Any]) -> None:
     box = col.box()
     for value, item in zip((c[0] for c in choices), items, strict=False):
         if value == current:
-            draw_children(ctx.at(layout=box.column(), key=value), item.get("content"))
+            draw_children(ctx.at(layout=box.column(), key=value, inset=BOX), item.get("content"))
 
 
 @component("TabItem", "AccordionItem")
@@ -139,4 +139,4 @@ def modal(ctx: DrawContext, p: dict[str, Any]) -> None:
     head.label(text=str(p.get("title", "")), icon="WINDOW")
     if p.get("open") is not None:
         common.state_button(ctx, head, state, False, "", "X")
-    draw_children(ctx.at(layout=box.column()), p.get("children"))
+    draw_children(ctx.at(layout=box.column(), inset=BOX), p.get("children"))

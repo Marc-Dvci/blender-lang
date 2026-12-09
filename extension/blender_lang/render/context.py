@@ -15,6 +15,11 @@ if TYPE_CHECKING:
 
 _KEEP: Any = object()
 
+# What a box takes from the width its content can use (padding on both sides), in pixels at scale 1.
+BOX = 20.0
+# What a collapsible sub-panel indents its body by, in pixels at scale 1.
+SUBPANEL = 12.0
+
 
 @dataclass(slots=True)
 class DrawContext:
@@ -27,12 +32,17 @@ class DrawContext:
     key: str = "root"
 
     def at(
-        self, layout: bpy.types.UILayout | None = None, key: object = None, form: Any = _KEEP
+        self,
+        layout: bpy.types.UILayout | None = None,
+        key: object = None,
+        form: Any = _KEEP,
+        inset: float = 0.0,
     ) -> DrawContext:
-        """A context for a child: a new layout, a longer key, or a form scope."""
+        """A context for a child: a new layout, a longer key, a form scope, or less width (inside a box)."""
         return replace(
             self,
             layout=layout if layout is not None else self.layout,
+            width=self.width - inset * text.ui_scale(),
             key=f"{self.key}/{key}" if key is not None else self.key,
             form=self.form if form is _KEEP else form,
         )

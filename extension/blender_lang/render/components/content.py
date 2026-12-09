@@ -8,7 +8,7 @@ from typing import Any
 
 from ... import loop
 from .. import icons, images
-from ..context import DrawContext
+from ..context import BOX, SUBPANEL, DrawContext
 from ..draw import component, draw_value
 from . import common
 from .layout import draw_spaced, stack_layout
@@ -29,14 +29,21 @@ def card(ctx: DrawContext, p: dict[str, Any]) -> None:
             return
         subtitle = common.props(header).get("subtitle")
         if subtitle:
-            ctx.at(layout=body).label(subtitle, dim=True)
+            ctx.at(layout=body, inset=SUBPANEL).label(subtitle, dim=True)
         children = children[1:]
-        container = body.box() if p.get("variant") == "sunk" else body
+        sunk = p.get("variant") == "sunk"
+        container = body.box() if sunk else body
+        inset = SUBPANEL + (BOX if sunk else 0.0)
     else:
-        container = ctx.layout.box() if p.get("variant") != "clear" else ctx.layout.column()
+        boxed = p.get("variant") != "clear"
+        container = ctx.layout.box() if boxed else ctx.layout.column()
+        inset = BOX if boxed else 0.0
     layout = stack_layout(ctx, p.get("direction"), p.get("gap"), p.get("justify"), p.get("wrap"), container)
     draw_spaced(
-        ctx.at(layout=layout), layout, children, p.get("gap") if p.get("direction") != "row" else "none"
+        ctx.at(layout=layout, inset=inset),
+        layout,
+        children,
+        p.get("gap") if p.get("direction") != "row" else "none",
     )
 
 
@@ -86,8 +93,9 @@ def _plain(text: str) -> str:
 @component("MarkDownRenderer")
 def markdown(ctx: DrawContext, p: dict[str, Any]) -> None:
     variant = p.get("variant") or "clear"
-    col = ctx.layout.box().column() if variant in {"card", "sunk"} else ctx.layout.column()
-    draw_markdown(ctx.at(layout=col), str(p.get("textMarkdown") or ""))
+    boxed = variant in {"card", "sunk"}
+    col = ctx.layout.box().column() if boxed else ctx.layout.column()
+    draw_markdown(ctx.at(layout=col, inset=BOX if boxed else 0.0), str(p.get("textMarkdown") or ""))
 
 
 def draw_markdown(ctx: DrawContext, source: str) -> None:
@@ -127,7 +135,9 @@ def _callout_box(ctx: DrawContext, variant: Any, title: Any, description: Any) -
     if title:
         box.label(text=str(title), icon=icons.variant_icon(variant))
     if description:
-        ctx.at(layout=box).label(description, icon="BLANK1" if title else icons.variant_icon(variant))
+        ctx.at(layout=box, inset=BOX).label(
+            description, icon="BLANK1" if title else icons.variant_icon(variant)
+        )
     return box
 
 

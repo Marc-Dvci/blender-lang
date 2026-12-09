@@ -107,6 +107,10 @@ def _make_property(spec: FieldSpec) -> Any:
             return
         if spec.kind == "INT":
             value = int(value)
+        elif spec.kind == "FLOAT":
+            # Blender floats are single precision: 0.4 arrives as 0.4000000059604645. Seven significant
+            # digits is what a float32 holds, so the state gets the number the user set.
+            value = float(f"{value:.7g}")
         current.set(value)
 
     common: dict[str, Any] = {"name": spec.label, "get": get_value, "set": set_value}

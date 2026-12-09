@@ -54,7 +54,7 @@ def _details(layout: bpy.types.UILayout, answer: Answer) -> None:
 
 HEADER_CHARS = 48
 # What a sub-panel header spends before its label: the disclosure arrow and the user icon.
-HEADER_INDENT = 40
+HEADER_INDENT = 72
 
 
 def draw_answer(layout: bpy.types.UILayout, answer: Answer, width: float, show_details: bool) -> None:

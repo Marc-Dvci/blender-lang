@@ -189,6 +189,19 @@ class ExtensionTest(unittest.TestCase):
         self.assertEqual(answer.view.get_field_value("f", "name"), "Turntable")
         self.assertEqual(getattr(bpy.context.window_manager.blender_lang_fields, ident), "Turntable")
 
+    def test_a_slider_drag_writes_the_number_the_user_set(self) -> None:
+        answer = self.answer(
+            'root = Stack([s, t])\n$r = 0.6\ns = Slider("r", "continuous", 0.1, 2.0, 0.01, [0.6], "R", null, $r)\n'
+            't = TextContent("radius " + $r[0] + " m")'
+        )
+        layout = self.render(answer)
+        ident = next(p["args"]["prop"] for p in layout.calls("prop"))
+        # Blender floats are single precision; the drag must not leak 0.4000000059604645 into the answer.
+        setattr(bpy.context.window_manager.blender_lang_fields, ident, 0.4)
+        self.settle(answer)
+        self.assertEqual(answer.view.store.get("$r"), [0.4])
+        self.assertIn("radius 0.4 m", self.render(answer).texts())
+
     def test_binding_and_set_action_update_each_other(self) -> None:
         answer = self.answer(
             'root = Stack([s, b])\n$n = [64]\ns = Slider("n", "discrete", 0, 128, 1, [64], "N", null, $n)\nb = Button("Max", @Set($n, [128]))'

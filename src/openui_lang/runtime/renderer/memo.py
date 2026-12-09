@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from ..._js import object_is
 
@@ -14,7 +15,7 @@ Deps = list[Any]
 def _same_deps(a: Deps | None, b: Deps) -> bool:
     if a is None or len(a) != len(b):
         return False
-    return all(object_is(x, y) for x, y in zip(a, b))
+    return all(object_is(x, y) for x, y in zip(a, b, strict=False))
 
 
 def slot() -> Callable[[Deps, Callable[[], T]], T]:

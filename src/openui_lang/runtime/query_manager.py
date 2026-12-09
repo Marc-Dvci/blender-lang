@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 import inspect
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
 
 from .._js import UNDEFINED, is_nullish, json_stringify, strict_equals
 from ..parser.types import OpenUIError, QueryStatementInfo
@@ -97,7 +98,9 @@ def _to_query_node(
         "statementId": statement["statementId"],
         "toolName": tool_name,
         "args": evaluate(statement["argsAST"], context) if statement["argsAST"] is not None else None,
-        "defaults": evaluate(statement["defaultsAST"], context) if statement["defaultsAST"] is not None else None,
+        "defaults": evaluate(statement["defaultsAST"], context)
+        if statement["defaultsAST"] is not None
+        else None,
         "refreshInterval": (
             evaluate(statement["refreshAST"], context) if statement["refreshAST"] is not None else UNDEFINED
         ),
@@ -110,7 +113,9 @@ def _to_query_node(
 class QueryManager:
     """One manager per message: queries, mutations, their cache and subscriptions."""
 
-    def __init__(self, tool_provider: ToolProvider | None, loop: asyncio.AbstractEventLoop | None = None) -> None:
+    def __init__(
+        self, tool_provider: ToolProvider | None, loop: asyncio.AbstractEventLoop | None = None
+    ) -> None:
         self._tool_provider = tool_provider
         self._loop = loop
         self._queries: dict[str, _QueryEntry] = {}
@@ -184,7 +189,9 @@ class QueryManager:
         q.loading = True
         self._rebuild_snapshot()
         self._notify()
-        task = self._get_loop().create_task(self._fetch_async(cache_key, statement_id, entry, q.tool_name, q.args))
+        task = self._get_loop().create_task(
+            self._fetch_async(cache_key, statement_id, entry, q.tool_name, q.args)
+        )
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -364,8 +371,8 @@ class QueryManager:
             if self._tool_provider is not None and not settled and not (entry and entry.in_flight):
                 self._execute_fetch(cache_key, sid)
 
-            new_interval = node.get("refreshInterval")
-            new_interval = 0 if is_nullish(new_interval) else new_interval
+            raw_interval = node.get("refreshInterval")
+            new_interval = 0.0 if is_nullish(raw_interval) else float(raw_interval or 0)
             if new_interval != q.refresh_interval:
                 if q.timer is not None:
                     q.timer.cancel()
@@ -436,9 +443,7 @@ class QueryManager:
         if self._disposed or self._tool_provider is None:
             return
         targets = (
-            [sid for sid in statement_ids if sid in self._queries]
-            if statement_ids
-            else list(self._queries)
+            [sid for sid in statement_ids if sid in self._queries] if statement_ids else list(self._queries)
         )
         for sid in targets:
             q = self._queries.get(sid)

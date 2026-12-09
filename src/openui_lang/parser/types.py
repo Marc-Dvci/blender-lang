@@ -7,7 +7,7 @@ spellings; internal bookkeeping uses dataclasses.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from typing import Any, NotRequired, TypedDict
 
 from .ast import ASTNode
@@ -73,7 +73,7 @@ ValidationError = dict[str, Any]
 OpenUIError = dict[str, Any]
 
 
-class BuiltinActionType(str, Enum):
+class BuiltinActionType(StrEnum):
     ContinueConversation = "continue_conversation"
     OpenUrl = "open_url"
 

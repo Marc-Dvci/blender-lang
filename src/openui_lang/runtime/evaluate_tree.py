@@ -56,7 +56,9 @@ def evaluate_element_props(el: dict[str, Any], eval_ctx: EvalContext) -> dict[st
         return evaluate_element_props(inner, prop_ctx)
 
     def recurse(v: Any, rs: Any) -> Any:
-        return evaluate_prop_core(v, prop_ctx.ctx, schema_ctx, rs, PropEvalCallbacks(recurse_element, recurse))
+        return evaluate_prop_core(
+            v, prop_ctx.ctx, schema_ctx, rs, PropEvalCallbacks(recurse_element, recurse)
+        )
 
     for prop_key, value in el["props"].items():
         key = prop_key

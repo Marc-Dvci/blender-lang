@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 
 import pytest
-
 from conftest import match_object
+
 from openui_lang._js import json_stringify
 from openui_lang.functions import define_action, define_function
 from openui_lang.library import create_library, define_component
@@ -16,7 +16,10 @@ from openui_lang.schema import array, number, object_, optional, string, union
 
 def comp(name, props=None):
     return define_component(
-        name=name, props=props if props is not None else object_({"label": string()}), description=f"{name} desc", component=None
+        name=name,
+        props=props if props is not None else object_({"label": string()}),
+        description=f"{name} desc",
+        component=None,
     )
 
 
@@ -26,7 +29,9 @@ Stack = comp("Stack", object_({"children": array(union(Text.ref, Image.ref))}))
 Frame = comp("Frame", object_({"image": Image.ref}))
 PARTS = {
     "components": [Stack, Text, Image, Frame],
-    "component_groups": [{"name": "Media", "components": ["Image", "Frame"], "notes": ["Frame wraps one Image"]}],
+    "component_groups": [
+        {"name": "Media", "components": ["Image", "Frame"], "notes": ["Frame wraps one Image"]}
+    ],
     "root": "Stack",
     "id": "base",
 }
@@ -97,13 +102,20 @@ def test_rebinds_self_recursive_component_to_itself():
 
 def test_replaces_every_member_of_a_slot_in_one_call():
     lib = base.extend(
-        {"components": {"remove": ["Text", "Image", "Frame"], "add": [{"component": comp("Card"), "slots": ["Stack"]}]}}
+        {
+            "components": {
+                "remove": ["Text", "Image", "Frame"],
+                "add": [{"component": comp("Card"), "slots": ["Stack"]}],
+            }
+        }
     )
     assert "children: (Card)[]" in sig(lib, "Stack")
 
 
 def test_adds_once_when_two_slots_name_same_prop():
-    lib = base.extend({"components": {"add": [{"component": comp("Card"), "slots": ["Stack.children", "Stack"]}]}})
+    lib = base.extend(
+        {"components": {"add": [{"component": comp("Card"), "slots": ["Stack.children", "Stack"]}]}}
+    )
     assert "children: (Text | Image | Card)[]" in sig(lib, "Stack")
 
 
@@ -115,7 +127,9 @@ def test_fails_fast_on_bad_slots_and_names():
         add(["Frame"])
     lst = comp("List", object_({"rows": array(Text.ref), "header": optional(Text.ref)}))
     lib = create_library(components=[lst, Text], root="List")
-    with pytest.raises(ValueError, match=r"a single component type \(z.array\(A.ref\), A.ref.optional\(\)\) is not one"):
+    with pytest.raises(
+        ValueError, match=r"a single component type \(z.array\(A.ref\), A.ref.optional\(\)\) is not one"
+    ):
         lib.extend({"components": {"add": [{"component": comp("Card"), "slots": ["List"]}]}})
     with pytest.raises(ValueError, match="Candidates: Stack.children."):
         add(["Stack.kids"])
@@ -132,7 +146,12 @@ def test_fails_fast_on_bad_slots_and_names():
 
 
 def test_adds_functions_and_actions_derived_library_has_no_id():
-    percent = define_function(name="Percent", description="a / b", params=object_({"a": number(), "b": number()}), fn=lambda a: a["a"] / a["b"])
+    percent = define_function(
+        name="Percent",
+        description="a / b",
+        params=object_({"a": number(), "b": number()}),
+        fn=lambda a: a["a"] / a["b"],
+    )
     copy = define_action(name="Copy", description="copy", params=object_({}))
     lib = base.extend({"functions": {"add": [percent]}, "actions": {"add": [copy]}})
     assert "@Percent(a: number, b: number)" in lib.prompt()

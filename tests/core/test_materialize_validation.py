@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from conftest import match_object
+
 from openui_lang.parser.parser import create_parser, create_streaming_parser
 from openui_lang.parser.types import MaterializeCtx
 from openui_lang.parser.validation import validate_schema_value
@@ -34,9 +35,16 @@ schema = {
         },
         "TagBox": {"properties": {"tags": {"type": "array", "items": {"type": "string"}}}, "required": []},
         "EnumBox": {"properties": {"status": {"enum": ["active", "inactive"]}}, "required": []},
-        "AnyBox": {"properties": {"combo": {"anyOf": [{"type": "string"}, {"type": "number"}]}}, "required": []},
+        "AnyBox": {
+            "properties": {"combo": {"anyOf": [{"type": "string"}, {"type": "number"}]}},
+            "required": [],
+        },
         "ScalarBox": {
-            "properties": {"title": {"type": "string"}, "count": {"type": "number"}, "flag": {"type": "boolean"}},
+            "properties": {
+                "title": {"type": "string"},
+                "count": {"type": "number"},
+                "flag": {"type": "boolean"},
+            },
             "required": [],
         },
         "ListBox": {"properties": {"children": {"type": "array"}}, "required": []},
@@ -48,14 +56,20 @@ schema = {
             "required": [],
         },
         "ChartBox": {
-            "properties": {"labels": {"type": "array", "items": {"type": "string"}}, "variant": {"enum": ["grouped", "stacked"]}},
+            "properties": {
+                "labels": {"type": "array", "items": {"type": "string"}},
+                "variant": {"enum": ["grouped", "stacked"]},
+            },
             "required": ["labels"],
         },
         "NestDefBox": {
             "properties": {
                 "cfg": {
                     "type": "object",
-                    "properties": {"mode": {"enum": ["fast", "slow"], "default": "fast"}, "retries": {"type": "number", "default": 3}},
+                    "properties": {
+                        "mode": {"enum": ["fast", "slow"], "default": "fast"},
+                        "retries": {"type": "number", "default": 3},
+                    },
                     "required": ["mode"],
                 }
             },
@@ -83,10 +97,15 @@ def test_accepts_valid_and_reports_paths_and_codes():
         errors_for('root = ObjBox({ author: "ann", views: "lots" })')[0],
         {"code": "type-mismatch", "component": "ObjBox", "path": "/info/views"},
     )
-    assert match_object(errors_for('root = ArrBox([{ label: "a", value: "x" }])')[0], {"path": "/rows/0/value"})
-    assert match_object(errors_for("root = ObjBox({ views: 3 })")[0], {"code": "missing-required", "path": "/info/author"})
     assert match_object(
-        errors_for("root = ObjBox({ author: null, views: 3 })")[0], {"code": "null-required", "path": "/info/author"}
+        errors_for('root = ArrBox([{ label: "a", value: "x" }])')[0], {"path": "/rows/0/value"}
+    )
+    assert match_object(
+        errors_for("root = ObjBox({ views: 3 })")[0], {"code": "missing-required", "path": "/info/author"}
+    )
+    assert match_object(
+        errors_for("root = ObjBox({ author: null, views: 3 })")[0],
+        {"code": "null-required", "path": "/info/author"},
     )
 
 
@@ -94,13 +113,18 @@ def test_container_shape_mismatches_and_accumulates():
     assert "expects object but got string" in errors_for('root = ObjBox("hello")')[0]["message"]
     assert "expects array but got number" in errors_for("root = TagBox(42)")[0]["message"]
     assert "expects string but got object" in errors_for("root = ScalarBox({ a: $x })")[0]["message"]
-    by_path = sorted(f"{e['code']}:{e['path']}" for e in errors_for('root = ArrBox([{ label: 1 }, { value: "x" }])'))
+    by_path = sorted(
+        f"{e['code']}:{e['path']}" for e in errors_for('root = ArrBox([{ label: 1 }, { value: "x" }])')
+    )
     assert by_path == [
         "missing-required:/rows/1/label",
         "type-mismatch:/rows/0/label",
         "type-mismatch:/rows/1/value",
     ]
-    assert sorted(e["code"] for e in errors_for('root = ScalarBox(1, 1, true, "extra")')) == ["excess-args", "type-mismatch"]
+    assert sorted(e["code"] for e in errors_for('root = ScalarBox(1, 1, true, "extra")')) == [
+        "excess-args",
+        "type-mismatch",
+    ]
 
 
 def test_messages_self_sufficient_and_attributed():
@@ -118,15 +142,17 @@ def test_messages_self_sufficient_and_attributed():
 
 
 def test_prunes_optional_edges_and_array_items():
-    assert parser.parse('root = ObjBox({ author: "ann", views: "lots" })')["root"]["props"]["info"] == {"author": "ann"}
+    assert parser.parse('root = ObjBox({ author: "ann", views: "lots" })')["root"]["props"]["info"] == {
+        "author": "ann"
+    }
     top = parser.parse("root = ScalarBox(5)")
     assert top["root"] is not None
     assert "title" not in top["root"]["props"]
     assert "info" not in parser.parse("root = ObjBox({ views: 3 })")["root"]["props"]
     assert parser.parse('root = TagBox(["a", 2, "c"])')["root"]["props"]["tags"] == ["a", "c"]
-    assert parser.parse('root = ArrBox([{ label: "a", value: 1 }, { value: 2 }])')["root"]["props"]["rows"] == [
-        {"label": "a", "value": 1}
-    ]
+    assert parser.parse('root = ArrBox([{ label: "a", value: 1 }, { value: 2 }])')["root"]["props"][
+        "rows"
+    ] == [{"label": "a", "value": 1}]
 
 
 def test_propagates_through_required_edges():
@@ -223,7 +249,9 @@ def test_skips_malformed_schemas_and_leaf_edges_direct():
     assert direct_errors([5], {"type": "array", "items": [{"type": "string"}]}) == []
     assert direct_errors("x", {"type": "date"}) == []
     assert direct_errors({}, {"type": "object", "required": "author"}) == []
-    assert match_object(direct_errors({}, {"type": "object", "required": ["a"]})[0], {"code": "missing-required"})
+    assert match_object(
+        direct_errors({}, {"type": "object", "required": ["a"]})[0], {"code": "missing-required"}
+    )
     assert direct_errors(1.5, {"type": "integer"}) == []
     assert len(direct_errors("3", {"type": "integer"})) == 1
     assert 'one of ["fixed"]' in direct_errors("loose", {"const": "fixed"})[0]["message"]

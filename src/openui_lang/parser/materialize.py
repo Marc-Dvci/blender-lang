@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from .._js import UNDEFINED, is_nullish, strict_equals
 from .ast import ASTNode, is_ast_node, is_runtime_expr, literal_value, to_literal_ast
@@ -182,8 +183,7 @@ def _materialize_lazy_builtin(
     next_scoped = scoped_refs | {var_name}
     # Skip args[1] (the iterator declaration) but preserve scoped refs elsewhere.
     recursed = [
-        a if i == 1 else _materialize_expr_internal(a, ctx, next_scoped)
-        for i, a in enumerate(node["args"])
+        a if i == 1 else _materialize_expr_internal(a, ctx, next_scoped) for i, a in enumerate(node["args"])
     ]
     return {**node, "args": recursed}
 
@@ -202,15 +202,12 @@ def _materialize_expr_internal(node: ASTNode, ctx: MaterializeCtx, scoped_refs: 
         if lazy is not None:
             return lazy
         if _is_runtime_call(node["name"], ctx):
-            return _materialize_call(
-                node, ctx, lambda a: _materialize_expr_internal(a, ctx, scoped_refs)
-            )
+            return _materialize_call(node, ctx, lambda a: _materialize_expr_internal(a, ctx, scoped_refs))
         recursed = [_materialize_expr_internal(a, ctx, scoped_refs) for a in node["args"]]
         defn = ctx.cat.get(node["name"]) if ctx.cat is not None else None
         if defn is not None:
             mapped = {
-                defn["params"][i]["name"]: recursed[i]
-                for i in range(min(len(defn["params"]), len(recursed)))
+                defn["params"][i]["name"]: recursed[i] for i in range(min(len(defn["params"]), len(recursed)))
             }
             return {**node, "args": recursed, "mappedProps": mapped}
         push_validation_issue(
@@ -334,7 +331,9 @@ def materialize_value(node: ASTNode, ctx: MaterializeCtx) -> Any:
                     ctx, name, "", {"code": "excess-args", "declared": len(params), "got": len(args)}
                 )
 
-            missing = [p for p in params if p["required"] and (p["name"] not in props or props[p["name"]] is None)]
+            missing = [
+                p for p in params if p["required"] and (p["name"] not in props or props[p["name"]] is None)
+            ]
             if missing:
                 still_invalid = []
                 for p in missing:

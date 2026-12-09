@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cmp_to_key
-from typing import Any, Callable
+from typing import Any
 
 from .._js import (
     UNDEFINED,
@@ -88,13 +89,14 @@ def _sort(array_value: Any, field: Any, direction: Any) -> Any:
     f = _string_or_empty(field)
     desc = _string_or_empty("asc" if is_nullish(direction) else direction) == "desc"
 
-    def cmp(a: Any, b: Any) -> int | float:
+    def cmp(a: Any, b: Any) -> int:
         av = _resolve_field(a, f) if f else a
         bv = _resolve_field(b, f) if f else b
         if _is_numeric(av) and _is_numeric(bv):
             diff = to_number(av) - to_number(bv)
-            return -diff if desc else diff
-        result = locale_compare(_string_or_empty(av), _string_or_empty(bv))
+            result = (diff > 0) - (diff < 0)
+        else:
+            result = locale_compare(_string_or_empty(av), _string_or_empty(bv))
         return -result if desc else result
 
     return sorted(array_value, key=cmp_to_key(cmp))
@@ -394,9 +396,9 @@ _BUILTIN_STEP_LIST: list[BuiltinStep] = [
     BuiltinStep(
         name="ToAssistant",
         description=(
-            "Send a message to the assistant (for conversational buttons like \"Tell me more\", "
+            'Send a message to the assistant (for conversational buttons like "Tell me more", '
             '"Explain this"). The optional context is any value (object, array, string, number) '
-            "passed to the assistant as hidden data, e.g. @ToAssistant(\"Show details\", {orderId: 42})"
+            'passed to the assistant as hidden data, e.g. @ToAssistant("Show details", {orderId: 42})'
         ),
         params=object_({"message": string(), "context": optional(any_())}),
         ref=steps["ToAssistant"].ref,
@@ -471,7 +473,8 @@ def is_builtin(name: str) -> bool:
 
 def is_step(name: str, actions: dict[str, Any] | None = None) -> bool:
     """True for a step call: a built-in step, Action, or one of `actions`."""
-    return BUILTIN_CALLS.get(name, {}).get("kind") == "action" or (actions is not None and name in actions)
+    defn = BUILTIN_CALLS.get(name)
+    return (defn is not None and defn.get("kind") == "action") or (actions is not None and name in actions)
 
 
 RESERVED_CALLS = {"Query": "Query", "Mutation": "Mutation"}

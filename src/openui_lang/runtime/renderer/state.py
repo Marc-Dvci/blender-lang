@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from ..._js import UNDEFINED, json_stringify
 from ..store import Store
@@ -18,7 +19,9 @@ def unwrap_field_value(v: Any) -> Any:
 class FieldAccess:
     """Field reads and writes over the store; on_state_update is read live on every write."""
 
-    def __init__(self, store: Store, on_state_update: Callable[[], Callable[[dict[str, Any]], None] | None]) -> None:
+    def __init__(
+        self, store: Store, on_state_update: Callable[[], Callable[[dict[str, Any]], None] | None]
+    ) -> None:
         self._store = store
         self._on_state_update = on_state_update
 
@@ -38,7 +41,10 @@ class FieldAccess:
         value: Any,
         should_trigger_save_callback: bool = True,
     ) -> None:
-        wrapped = {"value": value, "componentType": component_type if component_type is not None else UNDEFINED}
+        wrapped = {
+            "value": value,
+            "componentType": component_type if component_type is not None else UNDEFINED,
+        }
         if not form_name:
             self._store.set(name, wrapped)
         else:

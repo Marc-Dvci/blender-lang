@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import math
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, cast
 from weakref import WeakSet
 
 from .._js import (
@@ -322,9 +323,7 @@ def _misses_required(args: dict[str, Any], params: dict[str, Any]) -> bool:
     )
 
 
-def _call_function(
-    name: str, defn: RuntimeFunction, node: ASTNode, context: EvaluationContext
-) -> Any:
+def _call_function(name: str, defn: RuntimeFunction, node: ASTNode, context: EvaluationContext) -> Any:
     raw = _call_args(node, context, defn.params)
     if _misses_required(raw, defn.params):
         return None
@@ -348,7 +347,8 @@ def _call_function(
 class CustomStep(dict[str, Any]):
     """A custom action step made by a real call; identity-marked so data cannot pose as one."""
 
-    __hash__ = object.__hash__
+    def __hash__(self) -> int:  # type: ignore[override]
+        return object.__hash__(self)
 
 
 _custom_steps: WeakSet[CustomStep] = WeakSet()
@@ -362,8 +362,10 @@ def own_steps(plan: dict[str, Any]) -> dict[str, Any]:
     """Drop the custom steps no real call made, so data cannot pose as a custom action."""
 
     def own(s: Any) -> bool:
-        return not isinstance(s, dict) or s.get("type") != "custom_action" or (
-            isinstance(s, CustomStep) and s in _custom_steps
+        return (
+            not isinstance(s, dict)
+            or s.get("type") != "custom_action"
+            or (isinstance(s, CustomStep) and s in _custom_steps)
         )
 
     steps = plan["steps"]
@@ -389,7 +391,9 @@ def _evaluate_action_call(node: ASTNode, context: EvaluationContext) -> dict[str
         listed = evaluate(args[0], context) if args else []
         return _flatten_plans(listed if isinstance(listed, list) else [])
     defn = BUILTIN_STEPS[name]
-    step = defn.step(_evaluate_args(node, context)) if defn.step is not None else _evaluate_lazy_step(name, args)
+    step = (
+        defn.step(_evaluate_args(node, context)) if defn.step is not None else _evaluate_lazy_step(name, args)
+    )
     return {"steps": [step] if step is not None else []}
 
 
@@ -423,7 +427,7 @@ def _substitute_ref(node: ASTNode, var_name: str, value: Any) -> ASTNode:
             if sub_obj["k"] == "Obj":
                 for key, entry in sub_obj["entries"]:
                     if key == node["field"]:
-                        return entry
+                        return cast(ASTNode, entry)
             return {**node, "obj": sub_obj}
         return node
     if k == "Index":
@@ -431,7 +435,9 @@ def _substitute_ref(node: ASTNode, var_name: str, value: Any) -> ASTNode:
             **node,
             "obj": _substitute_ref(node["obj"], var_name, value) if is_ast_node(node["obj"]) else node["obj"],
             "index": (
-                _substitute_ref(node["index"], var_name, value) if is_ast_node(node["index"]) else node["index"]
+                _substitute_ref(node["index"], var_name, value)
+                if is_ast_node(node["index"])
+                else node["index"]
             ),
         }
     if k == "BinOp":

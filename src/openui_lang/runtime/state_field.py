@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
-from typing import Any, Callable
+from typing import Any
 
 from .._js import is_nullish
 from .evaluator import EvaluationContext, evaluate, is_reactive_assign

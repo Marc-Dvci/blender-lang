@@ -7,12 +7,13 @@ toolProvider, a permanent subscription that renders again, render → mount/comm
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 from ...library import Library
 from .runtime import RendererRuntime, create_renderer_runtime
-from .types import RenderOut, RendererCallbacks, RendererOptions, RendererTree, RendererView
+from .types import RendererCallbacks, RendererOptions, RendererTree, RendererView, RenderOut
 
 
 @dataclass(slots=True)
@@ -81,7 +82,11 @@ class HeadlessRenderer:
     def _render(self) -> RendererTree:
         assert self._inputs is not None
         inputs = self._inputs
-        rt = self._runtime if self._library is inputs.library and self._runtime is not None else self._start(inputs.library)
+        rt = (
+            self._runtime
+            if self._library is inputs.library and self._runtime is not None
+            else self._start(inputs.library)
+        )
         self._out = rt.render(inputs.response, inputs.is_streaming)
         if not self._mounted:
             self._mounted = True

@@ -28,12 +28,26 @@ def check(bundle, **expected):
 @pytest.mark.parametrize("response", [None, "", "  \n", 'root = Text("Hello")', program])
 def test_preserves_unframed_response(response):
     for streaming in (False, True):
-        check(parse_response_bundle(response, streaming), program=response or "", scripts=set(), complete=True, isBundle=False, error=None)
+        check(
+            parse_response_bundle(response, streaming),
+            program=response or "",
+            scripts=set(),
+            complete=True,
+            isBundle=False,
+            error=None,
+        )
 
 
 def test_separates_program_from_envelope():
     response = f" \n]]>openui:content?v=2&name=Sales+%26+Growth+%E2%82%AC\n{program}]]>openui:end\n"
-    check(parse_response_bundle(response, False), program=body, scripts=set(), complete=True, isBundle=True, error=None)
+    check(
+        parse_response_bundle(response, False),
+        program=body,
+        scripts=set(),
+        complete=True,
+        isBundle=True,
+        error=None,
+    )
 
 
 def test_accepts_bundle_without_scripts():
@@ -49,20 +63,39 @@ def test_handles_windows_line_endings():
         + scripts_section([script]).replace("\n", crlf)
         + "]]>openui:end\r\n"
     )
-    check(parse_response_bundle(response, False), program=body.replace("\n", crlf), scripts={"sales_total"}, complete=True, error=None)
+    check(
+        parse_response_bundle(response, False),
+        program=body.replace("\n", crlf),
+        scripts={"sales_total"},
+        complete=True,
+        error=None,
+    )
 
 
 def test_uses_latest_content_without_old_scripts():
     previous = "]]>openui:content?name=Previous\n" + program + scripts_section([script]) + "]]>openui:end\n"
     replacement = 'root = Text("Updated")\n'
     response = previous + "]]>openui:content\n" + replacement + "]]>openui:end"
-    check(parse_response_bundle(response, False), program=replacement.rstrip(), scripts=set(), complete=True, isBundle=True, error=None)
+    check(
+        parse_response_bundle(response, False),
+        program=replacement.rstrip(),
+        scripts=set(),
+        complete=True,
+        isBundle=True,
+        error=None,
+    )
 
 
 def test_extracts_script_names():
     values = [script, {"name": "save_sales", "code": "async () => null"}]
     response = "]]>openui:content\n" + program + scripts_section(values, 2) + "]]>openui:end"
-    check(parse_response_bundle(response, False), program=body, scripts={"sales_total", "save_sales"}, complete=True, error=None)
+    check(
+        parse_response_bundle(response, False),
+        program=body,
+        scripts={"sales_total", "save_sales"},
+        complete=True,
+        error=None,
+    )
 
 
 def test_accepts_empty_scripts_section():
@@ -73,7 +106,14 @@ def test_accepts_empty_scripts_section():
 @pytest.mark.parametrize("end", ["", "]]>openui:end"])
 def test_accepts_legacy_script_bundle(end):
     response = program + scripts_section([script]) + end
-    check(parse_response_bundle(response, False), program=body, isBundle=True, scripts={"sales_total"}, complete=True, error=None)
+    check(
+        parse_response_bundle(response, False),
+        program=body,
+        isBundle=True,
+        scripts={"sales_total"},
+        complete=True,
+        error=None,
+    )
 
 
 @pytest.mark.parametrize(
@@ -96,17 +136,21 @@ def test_accepts_legacy_script_bundle(end):
 )
 def test_rejects_bad_scripts(label, values, count):
     response = "]]>openui:content\n" + program + scripts_section(values, count) + "]]>openui:end"
-    check(parse_response_bundle(response, False), program=body, complete=False, error="Invalid scripts bundle")
+    check(
+        parse_response_bundle(response, False), program=body, complete=False, error="Invalid scripts bundle"
+    )
     check(parse_response_bundle(response, True), program=body, complete=False, error=None)
 
 
 @pytest.mark.parametrize(
     "section",
-    [']]>openui:scripts {invalid}\n[]\n', ']]>openui:scripts {"count":1}\n[{"name":\n'],
+    ["]]>openui:scripts {invalid}\n[]\n", ']]>openui:scripts {"count":1}\n[{"name":\n'],
 )
 def test_rejects_malformed_script_json(section):
     response = "]]>openui:content\n" + program + section + "]]>openui:end"
-    check(parse_response_bundle(response, False), program=body, complete=False, error="Invalid scripts bundle")
+    check(
+        parse_response_bundle(response, False), program=body, complete=False, error="Invalid scripts bundle"
+    )
 
 
 def test_partial_chunks_error_free_and_progressive():
@@ -135,13 +179,17 @@ def test_header_without_body_empty_program():
 @pytest.mark.parametrize("tail", ["", scripts_section([script]), "]]>openui:unknown"])
 def test_stored_message_without_end_line(tail):
     response = "]]>openui:content\n" + program + tail
-    check(parse_response_bundle(response, False), program=body if tail else program, complete=True, error=None)
+    check(
+        parse_response_bundle(response, False), program=body if tail else program, complete=True, error=None
+    )
     check(parse_response_bundle(response, True), complete=False)
 
 
 def test_rejects_scripts_line_without_json():
     response = "]]>openui:content\n" + program + "]]>openui:scripts"
-    check(parse_response_bundle(response, False), program=body, complete=False, error="Invalid scripts bundle")
+    check(
+        parse_response_bundle(response, False), program=body, complete=False, error="Invalid scripts bundle"
+    )
 
 
 @pytest.mark.parametrize(
@@ -152,21 +200,40 @@ def test_rejects_scripts_line_without_json():
         'root = Text("An escaped quote: \\" and marker: ]]>openui:end")\n',
         'root = Text("A trailing backslash: \\\\")\n',
         '// Ignore "]]>openui:scripts\nroot = Text("Hello")\n',
-        "# Ignore ' ]]>openui:end\nroot = Text(\"Hello\")\n",
+        '# Ignore \' ]]>openui:end\nroot = Text("Hello")\n',
     ],
 )
 def test_preserves_literal_markers_and_comments(content):
     check(parse_response_bundle(content, False), program=content, isBundle=False, error=None)
-    check(parse_response_bundle("]]>openui:content\n" + content + "]]>openui:end", False), program=content.rstrip(), complete=True, error=None)
+    check(
+        parse_response_bundle("]]>openui:content\n" + content + "]]>openui:end", False),
+        program=content.rstrip(),
+        complete=True,
+        error=None,
+    )
 
 
 def test_marker_text_inside_script_code_not_end_of_payload():
     code = 'async () => "Escaped quote: \\"; ]]>openui:end; ]]>openui:scripts"'
     response = "]]>openui:content\n" + program + scripts_section([{**script, "code": code}]) + "]]>openui:end"
-    check(parse_response_bundle(response, False), program=body, scripts={"sales_total"}, complete=True, error=None)
+    check(
+        parse_response_bundle(response, False),
+        program=body,
+        scripts={"sales_total"},
+        complete=True,
+        error=None,
+    )
 
 
 def test_content_line_mid_line_after_cut_off():
     header = "]]>openui:content?v=2"
-    response = header + '\nroot = Text("Broken' + header + "\n" + program + scripts_section([script]) + "]]>openui:end"
+    response = (
+        header
+        + '\nroot = Text("Broken'
+        + header
+        + "\n"
+        + program
+        + scripts_section([script])
+        + "]]>openui:end"
+    )
     check(parse_response_bundle(response, False), program=body, scripts={"sales_total"}, complete=True)

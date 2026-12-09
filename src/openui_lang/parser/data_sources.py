@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from .ast import ASTNode, walk_ast
 from .builtins import RESERVED_CALLS, get_call_defs
 from .serialize import serialize_ast_node
-from .types import ParseResult, _UNCOMPUTED
+from .types import _UNCOMPUTED, ParseResult
 
 _KEYS = ("queries", "via", "state", "components")
 
@@ -31,9 +31,9 @@ _NO_BINDINGS: Bindings = {}
 
 def _bound_name(arg: ASTNode) -> str | None:
     if arg["k"] == "Ref":
-        return arg["n"]
+        return str(arg["n"])
     if arg["k"] == "Str":
-        return arg["v"]
+        return str(arg["v"])
     return None
 
 
@@ -44,7 +44,7 @@ def data_sources(result: ParseResult) -> dict[str, Any] | None:
     """
     if result.sources_cache is _UNCOMPUTED:
         result.sources_cache = _build(result)
-    return result.sources_cache
+    return cast("dict[str, Any] | None", result.sources_cache)
 
 
 def _build(result: ParseResult) -> dict[str, Any] | None:
@@ -61,8 +61,9 @@ def _build(result: ParseResult) -> dict[str, Any] | None:
         return not node.get("fn") and node["name"] not in calls and node["name"] not in RESERVED_CALLS
 
     def is_action(node: ASTNode) -> bool:
+        defn = calls.get(node["name"])
         return node["k"] == "Comp" and (
-            node["name"] == "Action" or calls.get(node["name"], {}).get("kind") == "action"
+            node["name"] == "Action" or (defn is not None and defn.get("kind") == "action")
         )
 
     def is_loop(node: ASTNode) -> bool:

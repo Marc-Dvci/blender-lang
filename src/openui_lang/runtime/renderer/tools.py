@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import inspect
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from ..mcp import extract_tool_result
 from ..tool_provider import ToolNotFoundError
@@ -34,7 +35,11 @@ class _NormalizedToolProvider:
         else:
             # An object's methods are tools (TS reads them off the prototype).
             fn = getattr(input_value, tool_name, None)
-            available = [k for k in vars(input_value) if not k.startswith("_")] if hasattr(input_value, "__dict__") else []
+            available = (
+                [k for k in vars(input_value) if not k.startswith("_")]
+                if hasattr(input_value, "__dict__")
+                else []
+            )
         if not callable(fn):
             raise ToolNotFoundError(tool_name, available)
         result = fn(args)

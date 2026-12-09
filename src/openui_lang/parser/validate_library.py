@@ -12,9 +12,7 @@ def _is_plain_object(value: Any) -> bool:
     return isinstance(value, dict)
 
 
-def _collect_ref_issues(
-    node: Any, path: str, def_names: set[str], issues: list[dict[str, Any]]
-) -> None:
+def _collect_ref_issues(node: Any, path: str, def_names: set[str], issues: list[dict[str, Any]]) -> None:
     if isinstance(node, list):
         for i, item in enumerate(node):
             _collect_ref_issues(item, f"{path}/{i}", def_names, issues)

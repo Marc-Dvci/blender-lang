@@ -573,9 +573,7 @@ def generate_prompt(spec: dict[str, Any]) -> str:
     parts.append("")
     parts.append(_syntax_rules(root_name, supports_expressions, bindings))
     parts.append("")
-    parts.append(
-        _generate_component_signatures(spec, tool_calls, bindings, uses_action_expression)
-    )
+    parts.append(_generate_component_signatures(spec, tool_calls, bindings, uses_action_expression))
 
     # Library functions get the section alone when built-ins are not listed.
     custom_functions = [_function_line(f) for f in (spec.get("functions") or {}).values()]

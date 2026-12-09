@@ -41,7 +41,9 @@ def test_action_slots_are_action_expression_or_restricted_refs():
 def test_tagged_schema_inside_array_is_discovered():
     item_schema = object_({"text": string()})
     tag_schema_id(item_schema, "ListItem")
-    lst = define_component(name="List", props=object_({"items": array(item_schema)}), description="A list", component=None)
+    lst = define_component(
+        name="List", props=object_({"items": array(item_schema)}), description="A list", component=None
+    )
     lib = create_library(components=[lst], root="List")
     assert "items: ListItem[]" in lib.prompt()
 
@@ -51,7 +53,12 @@ def test_tagged_schema_inside_union_is_discovered():
     tag_schema_id(text_schema, "TextNode")
     img_schema = object_({"src": string()})
     tag_schema_id(img_schema, "ImageNode")
-    card = define_component(name="Card", props=object_({"child": union(text_schema, img_schema)}), description="A card", component=None)
+    card = define_component(
+        name="Card",
+        props=object_({"child": union(text_schema, img_schema)}),
+        description="A card",
+        component=None,
+    )
     lib = create_library(components=[card], root="Card")
     assert "TextNode | ImageNode" in lib.prompt()
 
@@ -59,14 +66,20 @@ def test_tagged_schema_inside_union_is_discovered():
 def test_tagged_schema_inside_optional_wrapper_is_discovered():
     action_schema = any_()
     tag_schema_id(action_schema, "MyAction")
-    btn = define_component(name="Btn", props=object_({"action": optional(action_schema)}), description="btn", component=None)
+    btn = define_component(
+        name="Btn", props=object_({"action": optional(action_schema)}), description="btn", component=None
+    )
     lib = create_library(components=[btn], root="Btn")
     assert "action?: MyAction" in lib.prompt()
 
 
 def test_two_libraries_with_same_component_name_do_not_collide():
-    button_a = define_component(name="Button", props=object_({"label": string()}), description="Button A", component=None)
-    button_b = define_component(name="Button", props=object_({"text": string()}), description="Button B", component=None)
+    button_a = define_component(
+        name="Button", props=object_({"label": string()}), description="Button A", component=None
+    )
+    button_b = define_component(
+        name="Button", props=object_({"text": string()}), description="Button B", component=None
+    )
     lib_a = create_library(components=[button_a], root="Button")
     lib_b = create_library(components=[button_b], root="Button")
     assert "label: string" in lib_a.prompt()
@@ -74,7 +87,9 @@ def test_two_libraries_with_same_component_name_do_not_collide():
 
 
 def test_to_json_schema_produces_defs_with_ref_pointers():
-    text = define_component(name="TextContent", props=object_({"text": string()}), description="text", component=None)
+    text = define_component(
+        name="TextContent", props=object_({"text": string()}), description="text", component=None
+    )
     card = define_component(
         name="Card",
         props=object_({"title": string(), "children": array(union(text.ref))}),
@@ -90,8 +105,12 @@ def test_to_json_schema_produces_defs_with_ref_pointers():
 
 
 def test_to_spec_carries_schema_alongside_signatures():
-    text = define_component(name="TextContent", props=object_({"text": string()}), description="text", component=None)
-    card = define_component(name="Card", props=object_({"title": string()}), description="card", component=None)
+    text = define_component(
+        name="TextContent", props=object_({"text": string()}), description="text", component=None
+    )
+    card = define_component(
+        name="Card", props=object_({"title": string()}), description="card", component=None
+    )
     lib = create_library(
         components=[text, card],
         component_groups=[{"name": "Content", "components": ["TextContent"]}],
@@ -105,7 +124,9 @@ def test_to_spec_carries_schema_alongside_signatures():
 
 
 def test_to_spec_carries_id_omitted_when_unset():
-    text = define_component(name="TextContent", props=object_({"text": string()}), description="text", component=None)
+    text = define_component(
+        name="TextContent", props=object_({"text": string()}), description="text", component=None
+    )
     named = create_library(components=[text], root="TextContent", id="acme-support@3")
     assert named.id == "acme-support@3"
     assert named.to_spec()["id"] == "acme-support@3"
@@ -119,14 +140,26 @@ def test_to_spec_carries_id_omitted_when_unset():
 
 
 def test_to_json_schema_carries_descriptions():
-    text = define_component(name="TextContent", props=object_({"text": string()}), description="Plain text content", component=None)
+    text = define_component(
+        name="TextContent",
+        props=object_({"text": string()}),
+        description="Plain text content",
+        component=None,
+    )
     lib = create_library(components=[text], root="TextContent")
     assert lib.to_json_schema()["$defs"]["TextContent"]["description"] == "Plain text content"
 
 
 def test_component_ref_resolves_name_even_when_not_in_library():
-    text_content = define_component(name="TextContent", props=object_({"text": string()}), description="text", component=None)
-    card = define_component(name="Card", props=object_({"children": array(union(text_content.ref))}), description="card", component=None)
+    text_content = define_component(
+        name="TextContent", props=object_({"text": string()}), description="text", component=None
+    )
+    card = define_component(
+        name="Card",
+        props=object_({"children": array(union(text_content.ref))}),
+        description="card",
+        component=None,
+    )
     lib = create_library(components=[card], root="Card")
     prompt = lib.prompt()
     assert "TextContent" in prompt

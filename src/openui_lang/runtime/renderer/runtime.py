@@ -4,8 +4,9 @@ lang-core src/runtime/renderer/runtime.ts."""
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, cast
 
 from ...parser.parser import StreamParser, create_streaming_parser
 from ...parser.types import OpenUIError, ParseResult
@@ -18,9 +19,16 @@ from .errors import ErrorReporter, create_error_reporter
 from .functions import library_functions
 from .memo import slot, step
 from .response import parse_response_bundle
-from .state import FieldAccess, StoreLifecycle, create_apply_default, create_field_access, create_store_lifecycle, unwrap_field_value
+from .state import (
+    FieldAccess,
+    StoreLifecycle,
+    create_apply_default,
+    create_field_access,
+    create_store_lifecycle,
+    unwrap_field_value,
+)
 from .tools import create_tool_provider
-from .types import RenderOut, RendererCallbacks, RendererOptions, RendererTree, RendererView
+from .types import RendererCallbacks, RendererOptions, RendererTree, RendererView, RenderOut
 
 
 def _read(value: Any) -> Any:
@@ -28,12 +36,12 @@ def _read(value: Any) -> Any:
     return value() if callable(value) else value
 
 
-def _parse(
-    parser: StreamParser, bundle: dict[str, Any], is_streaming: bool
-) -> dict[str, Any]:
+def _parse(parser: StreamParser, bundle: dict[str, Any], is_streaming: bool) -> dict[str, Any]:
     """The response's parse: the result, and the parser failure when it crashed."""
     parse_error: OpenUIError | None = (
-        {"source": "parser", "code": "parse-failed", "message": bundle["error"]} if bundle.get("error") else None
+        {"source": "parser", "code": "parse-failed", "message": bundle["error"]}
+        if bundle.get("error")
+        else None
     )
     if not bundle.get("program"):
         return {"result": None, "parseError": parse_error}
@@ -101,6 +109,9 @@ class RendererRuntime:
         self._functions = library_functions(self._schema, self._library.functions)
         self._store: Store = create_store()
         self._fields: FieldAccess = create_field_access(self._store, self._on_state_update)
+        # Stable bound-method references: memo deps compare by identity.
+        self._get_field_value = self._fields.get_field_value
+        self._set_field_value = self._fields.set_field_value
         # One stable adapter reading the current provider on every call.
         self._tool_provider = create_tool_provider(lambda: _read(options.tool_provider))
 
@@ -150,7 +161,7 @@ class RendererRuntime:
             return RendererCallbacks()
         if isinstance(raw, dict):
             return RendererCallbacks(**raw)
-        return raw
+        return cast(RendererCallbacks, raw)
 
     def _on_state_update(self) -> Callable[[dict[str, Any]], None] | None:
         return self._callbacks().on_state_update
@@ -169,7 +180,9 @@ class RendererRuntime:
     def _evaluate_tree(self, frame: _Frame) -> _Evaluated:
         result = frame.result
         if result is None or (result.get("root") is None and result.get("rootExpression") is None):
-            return _Evaluated(result.get("root") if result is not None else None, result, self._runtime_errors)
+            return _Evaluated(
+                result.get("root") if result is not None else None, result, self._runtime_errors
+            )
         errors: list[OpenUIError] = []
         eval_ctx = EvalContext(
             ctx=frame.view.evaluation_context, library=self._library, store=self._store, errors=errors
@@ -180,7 +193,9 @@ class RendererRuntime:
             merged = ParseResult(**{**result, "root": evaluated_root})
             return _Evaluated(evaluated_root, merged, errors)
         except Exception as e:
-            errors.append({"source": "runtime", "code": "runtime-error", "message": f"Prop evaluation failed: {e}"})
+            errors.append(
+                {"source": "runtime", "code": "runtime-error", "message": f"Prop evaluation failed: {e}"}
+            )
             self._runtime_errors = errors
             return _Evaluated(result.get("root"), result, errors)
 
@@ -201,7 +216,9 @@ class RendererRuntime:
         query_errors = self._memo_query_errors([snapshot], lambda: _query_errors_of(snapshot))
         tree = self._memo_tree(
             [evaluated, is_query_loading, query_errors],
-            lambda: RendererTree(root=evaluated.root, is_query_loading=is_query_loading, query_errors=query_errors),
+            lambda: RendererTree(
+                root=evaluated.root, is_query_loading=is_query_loading, query_errors=query_errors
+            ),
         )
         return evaluated, tree, snapshot
 
@@ -266,11 +283,9 @@ class RendererRuntime:
                 )
             )
 
-        trigger_action = self._memo_trigger(
-            [bundle_blocked, query_manager, evaluation_context], make_trigger
-        )
+        trigger_action = self._memo_trigger([bundle_blocked, query_manager, evaluation_context], make_trigger)
         apply_default = self._memo_apply_default(
-            [blocked], lambda: create_apply_default(blocked, self._fields.set_field_value)
+            [blocked], lambda: create_apply_default(blocked, self._set_field_value)
         )
         view = RendererView(
             is_streaming=blocked,
@@ -278,8 +293,8 @@ class RendererRuntime:
             query_manager=query_manager,
             evaluation_context=evaluation_context,
             trigger_action=trigger_action,
-            get_field_value=self._fields.get_field_value,
-            set_field_value=self._fields.set_field_value,
+            get_field_value=self._get_field_value,
+            set_field_value=self._set_field_value,
             apply_default=apply_default,
         )
         frame = _Frame(
@@ -387,7 +402,9 @@ class RendererRuntime:
             nodes = [
                 {
                     "statementId": mn["statementId"],
-                    "toolName": evaluate(mn["toolAST"], view.evaluation_context) if mn["toolAST"] is not None else "",
+                    "toolName": evaluate(mn["toolAST"], view.evaluation_context)
+                    if mn["toolAST"] is not None
+                    else "",
                 }
                 for mn in (result["mutationStatements"] if result is not None else [])
             ]
@@ -425,7 +442,7 @@ class RendererRuntime:
         """A query the render read before it was registered (its reference read null)."""
         read = frame.query_snapshot
         now = frame.view.query_manager.get_snapshot()
-        if now is read:
+        if read is None or now is read:
             return False
         return any(
             q["statementId"] not in read and q["statementId"] in now

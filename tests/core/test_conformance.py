@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 import os
 import re
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import pytest
-
 from conftest import (
     FIXTURES,
     deep_same,
@@ -16,8 +16,8 @@ from conftest import (
     js_roundtrip,
     load_spec,
     make_fixture_library,
-    read_fixture,
 )
+
 from openui_lang._js import UNDEFINED, is_nullish, js_string
 from openui_lang.parser.merge import merge_statements
 from openui_lang.parser.parser import create_parser, create_streaming_parser
@@ -42,7 +42,8 @@ functions = {
     for name, f in (schema.get("functions") or {}).items()
 }
 action_params = {
-    name: list((a["params"].get("properties") or {}).keys()) for name, a in (schema.get("actions") or {}).items()
+    name: list((a["params"].get("properties") or {}).keys())
+    for name, a in (schema.get("actions") or {}).items()
 }
 
 
@@ -114,7 +115,10 @@ def evaluate_result(result: ParseResult) -> dict[str, Any]:
         "tree": tree,
         "root": summarize(tree, lambda ast: evaluate(ast, ctx)),
         "errors": [
-            {"code": e["code"], **({"statementId": e["statementId"]} if e.get("statementId") is not None else {})}
+            {
+                "code": e["code"],
+                **({"statementId": e["statementId"]} if e.get("statementId") is not None else {}),
+            }
             for e in error_objects
         ],
         "errorObjects": error_objects,
@@ -167,12 +171,16 @@ COMPARE: dict[str, Callable[[Any, Any], bool]] = {
 OPTIONAL = ["state", "statements", "errorObjects"]
 
 
-def check(cid: str, expected: dict[str, Any], result: ParseResult, statements: list[str] | None = None) -> list[str]:
+def check(
+    cid: str, expected: dict[str, Any], result: ParseResult, statements: list[str] | None = None
+) -> list[str]:
     actual = {**evaluate_result(result), "statements": statements}
     diffs = []
     for k, ok in COMPARE.items():
         if (k in expected or k not in OPTIONAL) and not ok(expected.get(k), actual.get(k)):
-            diffs.append(f"{k}: expected {json.dumps(expected.get(k))}, got {json.dumps(actual.get(k), default=str)}")
+            diffs.append(
+                f"{k}: expected {json.dumps(expected.get(k))}, got {json.dumps(actual.get(k), default=str)}"
+            )
     if "-roundtrip-" in cid and actual["tree"] is not None:
         text = json_to_openui(actual["tree"], library)
         again = evaluate_result(parse(text))["root"]

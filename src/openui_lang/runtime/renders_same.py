@@ -21,7 +21,7 @@ def renders_same(a: Any, b: Any, depth: int = 0) -> bool:
     if isinstance(a, list):
         if not isinstance(b, list) or len(a) != len(b):
             return False
-        return all(renders_same(x, y, depth + 1) for x, y in zip(a, b))
+        return all(renders_same(x, y, depth + 1) for x, y in zip(a, b, strict=False))
     if isinstance(b, list):
         return False
     # Only real elements: plain data may have type: "element" too.

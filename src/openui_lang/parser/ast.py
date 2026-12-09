@@ -5,7 +5,8 @@ Nodes are plain dicts (they end up in JSON): the `k` key is the discriminant.
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from .._js import UNDEFINED
 

@@ -61,7 +61,7 @@ def serialize_ast_node(node: ASTNode, calls: dict[str, CallDef]) -> str:
     if k == "Null":
         return "null"
     if k in ("Ph", "StateRef", "RuntimeRef", "Ref"):
-        return node["n"]
+        return str(node["n"])
     if k == "Arr":
         return "[" + ", ".join(serialize_ast_node(el, calls) for el in node["els"]) + "]"
     if k == "Obj":
@@ -73,7 +73,9 @@ def serialize_ast_node(node: ASTNode, calls: dict[str, CallDef]) -> str:
     if k == "BinOp":
         prec = _PRECEDENCE.get(node["op"], 0)
         # Left-associative: a right operand that binds no tighter needs its parens.
-        return f"{_operand(node['left'], prec, calls)} {node['op']} {_operand(node['right'], prec + 1, calls)}"
+        return (
+            f"{_operand(node['left'], prec, calls)} {node['op']} {_operand(node['right'], prec + 1, calls)}"
+        )
     if k == "UnaryOp":
         return f"{node['op']}{_operand(node['operand'], 8, calls)}"
     if k == "Ternary":
@@ -130,22 +132,18 @@ def _serialize_value(value: Any, param_map: ParamMap, collector: _StatementColle
     return "null"
 
 
-def _serialize_element_value(
-    node: ElementNode, param_map: ParamMap, collector: _StatementCollector
-) -> str:
+def _serialize_element_value(node: ElementNode, param_map: ParamMap, collector: _StatementCollector) -> str:
     sid = node.get("statementId")
     if sid:
         if not collector.has(sid):
             # Depth-first: children register before their parent.
             expr = _serialize_element_expr(node, param_map, collector)
             collector.register(sid, f"{sid} = {expr}")
-        return sid
+        return str(sid)
     return _serialize_element_expr(node, param_map, collector)
 
 
-def _serialize_element_expr(
-    node: ElementNode, param_map: ParamMap, collector: _StatementCollector
-) -> str:
+def _serialize_element_expr(node: ElementNode, param_map: ParamMap, collector: _StatementCollector) -> str:
     defn = param_map.get(node["typeName"])
     if defn is not None:
         args = [_serialize_value(node["props"].get(p["name"]), param_map, collector) for p in defn["params"]]
@@ -162,9 +160,7 @@ def _serialize_element_expr(
     return f"{node['typeName']}({', '.join(fallback)})"
 
 
-def json_to_openui(
-    json: ElementNode, library: Library, options: dict[str, Any] | None = None
-) -> str:
+def json_to_openui(json: ElementNode, library: Library, options: dict[str, Any] | None = None) -> str:
     """Convert an ElementNode tree back to OpenUI Lang source text (compatible with merge)."""
     param_map = compile_schema(library.to_json_schema())
     collector = _StatementCollector()

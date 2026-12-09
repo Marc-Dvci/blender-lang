@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-
 from conftest import match_object
+
 from openui_lang._js import UNDEFINED, is_nullish, to_fixed
 from openui_lang.functions import define_function
 from openui_lang.library import create_library, define_component
@@ -15,7 +15,9 @@ from openui_lang.runtime.evaluate_tree import EvalContext, evaluate_element_prop
 from openui_lang.runtime.evaluator import EvaluationContext, RuntimeFunction, evaluate
 from openui_lang.schema import any_, array, default_, number, object_, optional, string
 
-Text = define_component(name="Text", props=object_({"value": any_()}), description="Shows a value", component=None)
+Text = define_component(
+    name="Text", props=object_({"value": any_()}), description="Shows a value", component=None
+)
 
 
 def _percent(a):
@@ -77,7 +79,9 @@ def test_map_args_by_name_validate_literals_apply_defaults():
     assert run("@Percent(1, 4)") == {"value": "25.0%", "errors": [], "parseErrors": []}
     assert run("@Percent(25)")["value"] == "25.0%"
     assert match_object(run('@Percent("1", 4)'), {"value": None, "parseErrors": ["type-mismatch"]})
-    assert match_object(run("@Sum2([1, 2], 3, 4)"), {"value": "3", "parseErrors": ["excess-args", "type-mismatch"]})
+    assert match_object(
+        run("@Sum2([1, 2], 3, 4)"), {"value": "3", "parseErrors": ["excess-args", "type-mismatch"]}
+    )
     assert run("@Sum2([1], null)")["value"] == "1"
 
 

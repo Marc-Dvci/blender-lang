@@ -25,7 +25,7 @@ from typing import Any
 
 import pytest
 
-from openui_lang._js import UNDEFINED, is_nullish, json_parse, json_stringify, js_string
+from openui_lang._js import UNDEFINED, is_nullish, js_string, json_parse, json_stringify
 from openui_lang.library import Library, LibraryDefinition, define_component
 from openui_lang.parser.parser import create_parser, create_streaming_parser
 from openui_lang.runtime.evaluate_tree import EvalContext, evaluate_root
@@ -87,7 +87,9 @@ def make_library(spec: dict[str, Any]) -> Library:
             if f"{key}: $binding<" in signature or f"{key}?: $binding<" in signature:
                 mark_reactive(s)
             props[key] = s
-        components.append(define_component(name=name, description=comp["description"], props=object_(props), component=None))
+        components.append(
+            define_component(name=name, description=comp["description"], props=object_(props), component=None)
+        )
     return SpecLibrary(LibraryDefinition(components=components, root=spec.get("root")))
 
 
@@ -106,14 +108,18 @@ class Canonical:
             if name == "Upper"
         }
         self.action_params = {
-            name: list((a["params"].get("properties") or {}).keys()) for name, a in (self.schema.get("actions") or {}).items()
+            name: list((a["params"].get("properties") or {}).keys())
+            for name, a in (self.schema.get("actions") or {}).items()
         }
 
     def _action(self, s: dict[str, Any], ev: Any) -> dict[str, Any]:
         t = s["type"]
         if t == "continue_conversation":
             context = s.get("context")
-            return {"action": "ToAssistant", "args": [s["message"]] if is_nullish(context) else [s["message"], context]}
+            return {
+                "action": "ToAssistant",
+                "args": [s["message"]] if is_nullish(context) else [s["message"], context],
+            }
         if t == "open_url":
             return {"action": "OpenUrl", "args": [s["url"]]}
         if t == "set":
@@ -157,11 +163,21 @@ class Canonical:
                 return {"status": "idle", "data": None, "error": None}
             return None
 
-        ctx = EvaluationContext(get_state=get_state, resolve_ref=resolve_ref, functions=self.functions, actions=self.schema.get("actions"))
+        ctx = EvaluationContext(
+            get_state=get_state,
+            resolve_ref=resolve_ref,
+            functions=self.functions,
+            actions=self.schema.get("actions"),
+        )
         runtime_errors: list[dict[str, Any]] = []
-        tree = evaluate_root(result, EvalContext(ctx=ctx, library=self.library, store=store, errors=runtime_errors))
+        tree = evaluate_root(
+            result, EvalContext(ctx=ctx, library=self.library, store=store, errors=runtime_errors)
+        )
         errors = [
-            {"code": e["code"], "statementId": None if is_nullish(e.get("statementId", UNDEFINED)) else e["statementId"]}
+            {
+                "code": e["code"],
+                "statementId": None if is_nullish(e.get("statementId", UNDEFINED)) else e["statementId"],
+            }
             for e in [*result["meta"]["errors"], *runtime_errors]
         ]
         return {
@@ -225,14 +241,26 @@ def cases() -> list[dict[str, Any]]:
 
 
 @pytest.mark.parametrize("library_name", sorted(LIBRARIES))
-def test_matches_reference_frame_by_frame(library_name: str, cases: list[dict[str, Any]], tmp_path: Path) -> None:
+def test_matches_reference_frame_by_frame(
+    library_name: str, cases: list[dict[str, Any]], tmp_path: Path
+) -> None:
     node = shutil.which("node")
     if node is None or not (ROOT / "tools" / "reference" / "node_modules").exists():
         pytest.skip("needs Node and `npm install` in tools/reference")
     spec_path = LIBRARIES[library_name]
     cases_path, out_path = tmp_path / "cases.json", tmp_path / "reference.json"
     cases_path.write_text(json.dumps(cases, ensure_ascii=False), encoding="utf-8")
-    subprocess.run([node, str(ROOT / "tools" / "reference" / "canon.mjs"), str(spec_path), str(cases_path), str(out_path)], check=True, capture_output=True)
+    subprocess.run(
+        [
+            node,
+            str(ROOT / "tools" / "reference" / "canon.mjs"),
+            str(spec_path),
+            str(cases_path),
+            str(out_path),
+        ],
+        check=True,
+        capture_output=True,
+    )
     reference = json.loads(out_path.read_text(encoding="utf-8"))
     canonical = Canonical(json.loads(spec_path.read_text(encoding="utf-8")))
 
@@ -248,11 +276,17 @@ def test_matches_reference_frame_by_frame(library_name: str, cases: list[dict[st
         else:
             frames += 1
             if not same_result(ours, theirs):
-                mismatches.append(f"{case['id']}: ours {json.dumps(ours)[:300]} | reference {json.dumps(theirs)[:300]}")
+                mismatches.append(
+                    f"{case['id']}: ours {json.dumps(ours)[:300]} | reference {json.dumps(theirs)[:300]}"
+                )
 
     report = ROOT / "tests" / "differential" / f"report-{library_name}.json"
     report.write_text(
-        json.dumps({"programs": len(CORPUS), "cases": len(cases), "frames": frames, "mismatches": len(mismatches)}, indent=1) + "\n",
+        json.dumps(
+            {"programs": len(CORPUS), "cases": len(cases), "frames": frames, "mismatches": len(mismatches)},
+            indent=1,
+        )
+        + "\n",
         encoding="utf-8",
     )
     assert not mismatches, f"{len(mismatches)} of {len(cases)} cases differ:\n" + "\n".join(mismatches[:20])

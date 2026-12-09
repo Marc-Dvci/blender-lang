@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 from ..._js import UNDEFINED, is_nullish
 from ...parser.builtins import ACTION_STEPS
@@ -135,9 +136,7 @@ def create_trigger_action(deps: TriggerActionDeps) -> Callable[..., Any]:
         # Default: continue_conversation with the label.
         if handler is not None:
             handler(
-                _event(
-                    "continue_conversation", {}, user_message, deps.get_form_payload(form_name), form_name
-                )
+                _event("continue_conversation", {}, user_message, deps.get_form_payload(form_name), form_name)
             )
 
     return trigger

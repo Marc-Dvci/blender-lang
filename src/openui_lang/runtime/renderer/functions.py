@@ -8,7 +8,9 @@ from ...parser.types import LibraryJSONSchema
 from ..evaluator import RuntimeFunction
 
 
-def library_functions(schema: LibraryJSONSchema, functions: dict[str, Any] | None) -> dict[str, RuntimeFunction]:
+def library_functions(
+    schema: LibraryJSONSchema, functions: dict[str, Any] | None
+) -> dict[str, RuntimeFunction]:
     """The schema's function entries plus each implementation, for the evaluator."""
     out: dict[str, RuntimeFunction] = {}
     for name, s in (schema.get("functions") or {}).items():

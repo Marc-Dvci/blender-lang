@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any, NoReturn
 
 from .library import DefinedComponent, LibraryDefinition
 from .schema import SCHEMA_ID_KEY, Schema
@@ -23,7 +24,7 @@ _SCHEMA_VALUE_KEYS = (
 )
 
 
-def _fail(message: str) -> Any:
+def _fail(message: str) -> NoReturn:
     raise ValueError(f"[extend] {message}")
 
 
@@ -49,7 +50,9 @@ def _clone_schema(s: Schema, patch: dict[str, Any]) -> Schema:
     return out
 
 
-def _walk_children(schema: Schema, visit: Callable[[Any], Any], skip: frozenset[str] = frozenset()) -> dict[str, Any]:
+def _walk_children(
+    schema: Schema, visit: Callable[[Any], Any], skip: frozenset[str] = frozenset()
+) -> dict[str, Any]:
     """Apply visit to every child schema of a schema dict; other values pass through."""
     out: dict[str, Any] = {}
     for key, value in schema.items():
@@ -182,9 +185,7 @@ def _resolve_slot(slot: str, name: str, slots: list[str], by_name: dict[str, Any
     return _fail(f"{what} must be one content slot. Candidates: {', '.join(candidates)}.")
 
 
-def _nested_components(
-    schema: Any, name_of: dict[int, str], found: set[int], seen: set[int]
-) -> None:
+def _nested_components(schema: Any, name_of: dict[int, str], found: set[int], seen: set[int]) -> None:
     if not isinstance(schema, dict):
         return
     if id(schema) in name_of:
@@ -236,7 +237,7 @@ def _same_field(nxt: Any, old: Any) -> bool:
     if nxt is old:
         return True
     if isinstance(nxt, list) and isinstance(old, list):
-        return len(nxt) == len(old) and all(a is b for a, b in zip(nxt, old))
+        return len(nxt) == len(old) and all(a is b for a, b in zip(nxt, old, strict=False))
     if isinstance(nxt, dict) and isinstance(old, dict) and not _is_schema(nxt):
         return list(nxt.keys()) == list(old.keys()) and all(nxt[k] is old[k] for k in nxt)
     return False
@@ -286,12 +287,10 @@ def _rebuild_components(changes: dict[str, Any], placements: dict[str, list[str]
                 continue
             if not _same_field(value, schema[key]):
                 patch[key] = value
-        if holds_components:
+        if holds_components and isinstance(options, list):
             kept = [walk(o) for o in options if name_of.get(id(o), "") not in removed]
             added = (
-                [a for a in slot["added"] if not any(a is k for k in kept)]
-                if schema is slot["union"]
-                else []
+                [a for a in slot["added"] if not any(a is k for k in kept)] if schema is slot["union"] else []
             )
             if not kept and not added:
                 first = name_of.get(id(options[0]))
@@ -315,9 +314,7 @@ def _rebuild_components(changes: dict[str, Any], placements: dict[str, list[str]
     return list(final.values())
 
 
-def _without_removed(
-    groups: list[dict[str, Any]] | None, removed: set[str]
-) -> list[dict[str, Any]] | None:
+def _without_removed(groups: list[dict[str, Any]] | None, removed: set[str]) -> list[dict[str, Any]] | None:
     if groups is None:
         return None
     out = []

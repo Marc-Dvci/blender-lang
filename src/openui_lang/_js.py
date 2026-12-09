@@ -109,7 +109,23 @@ def truthy(v: Any) -> bool:
 # ─── Numbers ─────────────────────────────────────────────────────────────────
 
 _JS_WS = frozenset(
-    [0x20, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0xA0, 0x1680, *range(0x2000, 0x200B), 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF]
+    [
+        0x20,
+        0x09,
+        0x0A,
+        0x0B,
+        0x0C,
+        0x0D,
+        0xA0,
+        0x1680,
+        *range(0x2000, 0x200B),
+        0x2028,
+        0x2029,
+        0x202F,
+        0x205F,
+        0x3000,
+        0xFEFF,
+    ]
 )
 
 
@@ -327,7 +343,7 @@ def _is_primitive(v: Any) -> bool:
 def strict_equals(a: Any, b: Any) -> bool:
     """JS ===: primitives by value (NaN unequal), objects by identity."""
     if _is_number(a) and _is_number(b):
-        return a == b
+        return bool(a == b)
     if isinstance(a, bool) and isinstance(b, bool):
         return a is b
     if isinstance(a, str) and isinstance(b, str):
@@ -344,7 +360,7 @@ def object_is(a: Any, b: Any) -> bool:
             return True
         if a == 0 and b == 0:
             return math.copysign(1.0, a) == math.copysign(1.0, b)
-        return a == b
+        return bool(a == b)
     return strict_equals(a, b)
 
 
@@ -359,9 +375,9 @@ def loose_equals(a: Any, b: Any) -> bool:
         if js_typeof(a) == js_typeof(b):
             return strict_equals(a, b)
         if _is_number(a) and isinstance(b, str):
-            return a == string_to_number(b)
+            return bool(a == string_to_number(b))
         if isinstance(a, str) and _is_number(b):
-            return string_to_number(a) == b
+            return bool(string_to_number(a) == b)
         if isinstance(a, bool):
             return loose_equals(1.0 if a else 0.0, b)
         if isinstance(b, bool):

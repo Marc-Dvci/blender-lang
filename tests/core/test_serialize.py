@@ -17,8 +17,14 @@ _FAKE_SCHEMA = {
     "$defs": {
         "Stack": {"properties": {"children": {"type": "array"}}, "required": ["children"]},
         "Title": {"properties": {"text": {"type": "string"}}, "required": ["text"]},
-        "Table": {"properties": {"columns": {"type": "array"}, "rows": {"type": "array"}}, "required": ["columns", "rows"]},
-        "Card": {"properties": {"title": {"type": "string"}, "subtitle": {"type": "string"}}, "required": ["title"]},
+        "Table": {
+            "properties": {"columns": {"type": "array"}, "rows": {"type": "array"}},
+            "required": ["columns", "rows"],
+        },
+        "Card": {
+            "properties": {"title": {"type": "string"}, "subtitle": {"type": "string"}},
+            "required": ["title"],
+        },
     }
 }
 
@@ -76,8 +82,15 @@ def el(type_name, props, **kw):
 
 
 def test_writes_at_before_library_functions_and_actions():
-    btn = define_component(name="Btn", description="", props=object_({"label": any_(), "action": optional(action())}), component=None)
-    upper = define_function(name="Upper", description="", params=object_({"s": string()}), fn=lambda a: a["s"].upper())
+    btn = define_component(
+        name="Btn",
+        description="",
+        props=object_({"label": any_(), "action": optional(action())}),
+        component=None,
+    )
+    upper = define_function(
+        name="Upper", description="", params=object_({"s": string()}), fn=lambda a: a["s"].upper()
+    )
     copy = define_action(name="Copy", description="", params=object_({"t": string()}))
     lib = create_library(root="Btn", components=[btn], functions=[upper], actions=[copy])
     src = 'root = Btn(@Upper($name), @Copy("x"))'
@@ -86,11 +99,16 @@ def test_writes_at_before_library_functions_and_actions():
 
 
 def test_serializes_simple_component():
-    assert json_to_openui(el("Title", {"text": "Hello"}, hasDynamicProps=False), library) == 'root = Title("Hello")'
+    assert (
+        json_to_openui(el("Title", {"text": "Hello"}, hasDynamicProps=False), library)
+        == 'root = Title("Hello")'
+    )
 
 
 def test_uses_statement_id_as_root_name():
-    assert json_to_openui(el("Title", {"text": "Hi"}, statementId="header"), library) == 'header = Title("Hi")'
+    assert (
+        json_to_openui(el("Title", {"text": "Hi"}, statementId="header"), library) == 'header = Title("Hi")'
+    )
 
 
 def test_extracts_children_with_statement_id():
@@ -157,46 +175,120 @@ def test_serializes_state_ref():
 
 
 def test_serializes_runtime_ref():
-    node = el("Title", {"text": {"k": "RuntimeRef", "n": "queryData", "refType": "query"}}, hasDynamicProps=True)
+    node = el(
+        "Title", {"text": {"k": "RuntimeRef", "n": "queryData", "refType": "query"}}, hasDynamicProps=True
+    )
     assert json_to_openui(node, library) == "root = Title(queryData)"
 
 
 def test_serializes_binop_with_precedence():
     node = el(
         "Title",
-        {"text": {"k": "BinOp", "op": "*", "left": {"k": "BinOp", "op": "+", "left": {"k": "StateRef", "n": "$a"}, "right": {"k": "StateRef", "n": "$b"}}, "right": {"k": "StateRef", "n": "$c"}}},
+        {
+            "text": {
+                "k": "BinOp",
+                "op": "*",
+                "left": {
+                    "k": "BinOp",
+                    "op": "+",
+                    "left": {"k": "StateRef", "n": "$a"},
+                    "right": {"k": "StateRef", "n": "$b"},
+                },
+                "right": {"k": "StateRef", "n": "$c"},
+            }
+        },
         hasDynamicProps=True,
     )
     assert json_to_openui(node, library) == "root = Title(($a + $b) * $c)"
 
 
 def test_serializes_ternary():
-    node = el("Title", {"text": {"k": "Ternary", "cond": {"k": "StateRef", "n": "$active"}, "then": {"k": "Str", "v": "Yes"}, "else": {"k": "Str", "v": "No"}}}, hasDynamicProps=True)
+    node = el(
+        "Title",
+        {
+            "text": {
+                "k": "Ternary",
+                "cond": {"k": "StateRef", "n": "$active"},
+                "then": {"k": "Str", "v": "Yes"},
+                "else": {"k": "Str", "v": "No"},
+            }
+        },
+        hasDynamicProps=True,
+    )
     assert json_to_openui(node, library) == 'root = Title($active ? "Yes" : "No")'
 
 
 def test_serializes_member_access():
-    node = el("Title", {"text": {"k": "Member", "obj": {"k": "RuntimeRef", "n": "data", "refType": "query"}, "field": "name"}}, hasDynamicProps=True)
+    node = el(
+        "Title",
+        {
+            "text": {
+                "k": "Member",
+                "obj": {"k": "RuntimeRef", "n": "data", "refType": "query"},
+                "field": "name",
+            }
+        },
+        hasDynamicProps=True,
+    )
     assert json_to_openui(node, library) == "root = Title(data.name)"
 
 
 def test_serializes_index_access():
-    node = el("Title", {"text": {"k": "Index", "obj": {"k": "RuntimeRef", "n": "items", "refType": "query"}, "index": {"k": "Num", "v": 0}}}, hasDynamicProps=True)
+    node = el(
+        "Title",
+        {
+            "text": {
+                "k": "Index",
+                "obj": {"k": "RuntimeRef", "n": "items", "refType": "query"},
+                "index": {"k": "Num", "v": 0},
+            }
+        },
+        hasDynamicProps=True,
+    )
     assert json_to_openui(node, library) == "root = Title(items[0])"
 
 
 def test_serializes_unary_op():
-    node = el("Title", {"text": {"k": "UnaryOp", "op": "!", "operand": {"k": "StateRef", "n": "$flag"}}}, hasDynamicProps=True)
+    node = el(
+        "Title",
+        {"text": {"k": "UnaryOp", "op": "!", "operand": {"k": "StateRef", "n": "$flag"}}},
+        hasDynamicProps=True,
+    )
     assert json_to_openui(node, library) == "root = Title(!$flag)"
 
 
 def test_serializes_builtins_with_at_prefix():
-    node = el("Title", {"text": {"k": "Comp", "name": "Count", "args": [{"k": "RuntimeRef", "n": "items", "refType": "query"}]}}, hasDynamicProps=True)
+    node = el(
+        "Title",
+        {
+            "text": {
+                "k": "Comp",
+                "name": "Count",
+                "args": [{"k": "RuntimeRef", "n": "items", "refType": "query"}],
+            }
+        },
+        hasDynamicProps=True,
+    )
     assert json_to_openui(node, library) == "root = Title(@Count(items))"
 
 
 def test_serializes_action_without_at_prefix():
-    node = el("Title", {"text": {"k": "Comp", "name": "Action", "args": [{"k": "Arr", "els": [{"k": "Comp", "name": "Run", "args": [{"k": "Ref", "n": "myQuery"}]}]}]}}, hasDynamicProps=True)
+    node = el(
+        "Title",
+        {
+            "text": {
+                "k": "Comp",
+                "name": "Action",
+                "args": [
+                    {
+                        "k": "Arr",
+                        "els": [{"k": "Comp", "name": "Run", "args": [{"k": "Ref", "n": "myQuery"}]}],
+                    }
+                ],
+            }
+        },
+        hasDynamicProps=True,
+    )
     assert "Action([@Run(myQuery)])" in json_to_openui(node, library)
 
 
@@ -218,7 +310,9 @@ def test_round_trips_simple_component():
 
 
 def test_round_trips_nested_components():
-    r1, r2, _ = round_trip('root = Stack([header, tbl])\nheader = Title("Hi")\ntbl = Table(["A", "B"], [[1, 2]])')
+    r1, r2, _ = round_trip(
+        'root = Stack([header, tbl])\nheader = Title("Hi")\ntbl = Table(["A", "B"], [[1, 2]])'
+    )
     assert strip_dynamic(r2["root"]) == strip_dynamic(r1["root"])
 
 

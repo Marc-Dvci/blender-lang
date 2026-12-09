@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from .._js import UNDEFINED, is_nullish, js_trim, js_trim_end
@@ -23,8 +24,8 @@ from .types import (
     MutationStatementInfo,
     ParamDef,
     ParamMap,
-    ParseResult,
     ParsedStatements,
+    ParseResult,
     QueryStatementInfo,
     is_element_node,
 )
@@ -124,8 +125,10 @@ def _only_builtin_functions(node: ASTNode) -> bool:
 
     def visit(current: ASTNode) -> None:
         nonlocal ok
-        if current["k"] == "Comp" and BUILTIN_CALLS.get(current["name"], {}).get("kind") != "function":
-            ok = False
+        if current["k"] == "Comp":
+            defn = BUILTIN_CALLS.get(current["name"])
+            if defn is None or defn.get("kind") != "function":
+                ok = False
 
     walk_ast(node, visit)
     return ok
@@ -133,7 +136,12 @@ def _only_builtin_functions(node: ASTNode) -> bool:
 
 def _classify_statement(raw_id: str, id_token_type: T, expr: ASTNode) -> Statement:
     if expr["k"] == "Comp" and expr["name"] == "Query":
-        return {"kind": "query", "id": raw_id, "call": {"callee": "Query", "args": expr["args"]}, "expr": expr}
+        return {
+            "kind": "query",
+            "id": raw_id,
+            "call": {"callee": "Query", "args": expr["args"]},
+            "expr": expr,
+        }
     if expr["k"] == "Comp" and expr["name"] == "Mutation":
         return {
             "kind": "mutation",
@@ -154,6 +162,10 @@ class PartialRef:
     stmt_ids: frozenset[int]
 
 
+def _materialize_call_args(ctx: MaterializeCtx, args: list[ASTNode]) -> list[ASTNode]:
+    return [materialize_expr(a, ctx) for a in args]
+
+
 def _extract_statements(
     stmts: list[Statement], ctx: MaterializeCtx, partial_ref: PartialRef | None
 ) -> tuple[dict[str, Any], list[QueryStatementInfo], list[MutationStatementInfo]]:
@@ -168,9 +180,7 @@ def _extract_statements(
                 materialize_value(stmt["init"], ctx), state_declarations
             )
         elif kind == "query":
-            args = with_statement(
-                ctx, stmt["id"], lambda: [materialize_expr(a, ctx) for a in stmt["call"]["args"]]
-            )
+            args = with_statement(ctx, stmt["id"], partial(_materialize_call_args, ctx, stmt["call"]["args"]))
             # Aliases can hide state reads that the raw statement did not expose.
             deps = collect_query_deps(args[1] if len(args) > 1 else None)
             wait_for = _collect_query_reads([args[0] if args else None, args[1] if len(args) > 1 else None])
@@ -188,9 +198,7 @@ def _extract_statements(
                 info["waitFor"] = wait_for
             query_statements.append(info)
         elif kind == "mutation":
-            args = with_statement(
-                ctx, stmt["id"], lambda: [materialize_expr(a, ctx) for a in stmt["call"]["args"]]
-            )
+            args = with_statement(ctx, stmt["id"], partial(_materialize_call_args, ctx, stmt["call"]["args"]))
             mutation_statements.append(
                 {
                     "statementId": stmt["id"],
@@ -201,7 +209,9 @@ def _extract_statements(
 
     for cycle in _find_query_cycles(query_statements):
         with_statement(
-            ctx, cycle[0], lambda: push_validation_issue(ctx, "Query", "", {"code": "query-cycle", "cycle": cycle})
+            ctx,
+            cycle[0],
+            partial(push_validation_issue, ctx, "Query", "", {"code": "query-cycle", "cycle": cycle}),
         )
 
     # Auto-declare: any $var referenced but not declared gets a null default.
@@ -338,7 +348,9 @@ def _build_result(
     component = root_name or ""
     if entry is None:
         push_validation_issue(ctx, component, "", {"code": "no-root", "reason": "missing"})
-    elif root is None and root_expression is None and not _resolves_to_component_call(syms.get(entry[0]), syms):
+    elif (
+        root is None and root_expression is None and not _resolves_to_component_call(syms.get(entry[0]), syms)
+    ):
         push_validation_issue(ctx, component, "", {"code": "no-root", "reason": "not-component"})
     elif entry[1]:
         push_validation_issue(
@@ -714,7 +726,7 @@ def _inline_data_refs(node: Any, defs: DataDefs, inlining: frozenset[str] = froz
         return copy if changed else node
     if isinstance(node, list):
         copy_list = [_inline_data_refs(v, defs, inlining) for v in node]
-        changed = any(a is not b for a, b in zip(copy_list, node))
+        changed = any(a is not b for a, b in zip(copy_list, node, strict=False))
         return copy_list if changed else node
     return node
 

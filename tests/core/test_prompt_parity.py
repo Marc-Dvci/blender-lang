@@ -10,7 +10,11 @@ import pytest
 from openui_lang.parser.prompt import generate_system_prompt
 
 DATA = Path(__file__).resolve().parent / "data" / "prompts"
-LIBRARY = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "openui-1.0" / "library.json").read_text(encoding="utf-8"))
+LIBRARY = json.loads(
+    (Path(__file__).resolve().parents[1] / "fixtures" / "openui-1.0" / "library.json").read_text(
+        encoding="utf-8"
+    )
+)
 
 
 def _names() -> list[str]:

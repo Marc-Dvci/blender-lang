@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import math
 import sys
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from .._js import UNDEFINED, is_nullish, js_regex_test, js_trim, parse_float, string_to_number, url_valid
 
-ValidatorFn = Callable[..., Any]
+ValidatorFn = Callable[..., "str | None"]
 
 _NUMERIC_RULES = frozenset(["min", "max", "minLength", "maxLength"])
 
@@ -87,7 +88,11 @@ def _numeric(value: Any, arg: Any = None) -> str | None:
 def _min(value: Any, arg: Any = None) -> str | None:
     if _is_empty(value):
         return None
-    n = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else parse_float(str(value))
+    n = (
+        float(value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+        else parse_float(str(value))
+    )
     if math.isnan(n):
         return None
     minimum = string_to_number(str(arg))
@@ -97,7 +102,11 @@ def _min(value: Any, arg: Any = None) -> str | None:
 def _max(value: Any, arg: Any = None) -> str | None:
     if _is_empty(value):
         return None
-    n = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else parse_float(str(value))
+    n = (
+        float(value)
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+        else parse_float(str(value))
+    )
     if math.isnan(n):
         return None
     maximum = string_to_number(str(arg))

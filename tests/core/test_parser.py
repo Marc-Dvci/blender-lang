@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from conftest import match_object
+
 from openui_lang.parser.parser import create_stream_parser, parse
 from openui_lang.parser.types import ParamMap
 
@@ -172,7 +173,9 @@ def test_detects_multiple_orphans():
 
 
 def test_deeply_nested_refs_not_orphaned():
-    result = parse('root = Stack([t1])\nt1 = Table([col], rows)\ncol = Title("Name")\nrows = [["Alice"]]', schema)
+    result = parse(
+        'root = Stack([t1])\nt1 = Table([col], rows)\ncol = Title("Name")\nrows = [["Alice"]]', schema
+    )
     assert len(result["meta"]["orphaned"]) == 0
 
 
@@ -209,7 +212,7 @@ def test_preserves_hash_inside_multiline_strings():
 
 
 def test_apostrophes_not_string_delimiters_when_stripping_fences():
-    code = "Here's the code:\n\n```js\nroot = Title(\"hello\")\n```"
+    code = 'Here\'s the code:\n\n```js\nroot = Title("hello")\n```'
     result = parse(code, schema)
     assert len(result["meta"]["errors"]) == 0
     assert result["root"] is not None

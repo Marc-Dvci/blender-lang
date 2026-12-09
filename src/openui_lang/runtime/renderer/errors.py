@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import sys
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
-from ..._js import json_stringify, js_string
+from ..._js import js_string, json_stringify
 from ...library import Library
 from ...parser.enrich_errors import enrich_errors
 from ...parser.types import OpenUIError, ParseResult
@@ -49,7 +50,9 @@ class ErrorReporter:
         # Render errors of those boundaries' first attempts after the stream.
         self._after_stream: set[int] = set()
 
-    def report(self, input_data: dict[str, Any], on_error: Callable[[list[OpenUIError]], None] | None) -> None:
+    def report(
+        self, input_data: dict[str, Any], on_error: Callable[[list[OpenUIError]], None] | None
+    ) -> None:
         if input_data["isStreaming"]:
             # Clear stale errors so correction-loop consumers get a clean signal.
             if self._last_error_key != "":
@@ -95,7 +98,7 @@ class ErrorReporter:
             self._after_stream.clear()
         errors.extend(input_data.get("queryErrors") or [])
 
-        error_key = json_stringify(errors)
+        error_key = json_stringify(errors) or ""
         if error_key == self._last_error_key:
             return
         self._last_error_key = error_key

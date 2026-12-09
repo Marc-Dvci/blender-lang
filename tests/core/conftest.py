@@ -7,8 +7,9 @@ import json
 import os
 import re
 import sys
+from collections.abc import Callable, Coroutine
 from pathlib import Path
-from typing import Any, Coroutine, TypeVar
+from typing import Any, TypeVar
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
 if str(_SRC) not in sys.path:
@@ -18,7 +19,9 @@ from openui_lang._js import UNDEFINED, json_parse, json_stringify  # noqa: E402
 from openui_lang.library import Library, LibraryDefinition, define_component  # noqa: E402
 from openui_lang.schema import any_, mark_reactive, object_  # noqa: E402
 
-FIXTURES = Path(os.environ.get("OPENUI_FIXTURES", Path(__file__).resolve().parents[1] / "fixtures" / "openui-1.0"))
+FIXTURES = Path(
+    os.environ.get("OPENUI_FIXTURES", Path(__file__).resolve().parents[1] / "fixtures" / "openui-1.0")
+)
 
 T = TypeVar("T")
 
@@ -60,7 +63,7 @@ def _deep_equal(a: Any, b: Any) -> bool:
     if isinstance(a, dict):
         return a.keys() == b.keys() and all(_deep_equal(a[k], b[k]) for k in a)
     if isinstance(a, list):
-        return len(a) == len(b) and all(_deep_equal(x, y) for x, y in zip(a, b))
+        return len(a) == len(b) and all(_deep_equal(x, y) for x, y in zip(a, b, strict=False))
     return a == b
 
 
@@ -85,7 +88,7 @@ def make_fixture_library(spec: dict[str, Any], with_actions: bool = False) -> Li
     for name, comp in spec["components"].items():
         bindable = bindable_props(comp["signature"])
         props = {}
-        for key in (schema["$defs"][name].get("properties") or {}):
+        for key in schema["$defs"][name].get("properties") or {}:
             s = any_()
             if key in bindable:
                 mark_reactive(s)
@@ -97,19 +100,29 @@ def make_fixture_library(spec: dict[str, Any], with_actions: bool = False) -> Li
     actions = []
     if with_actions:
         for name, action in (schema.get("actions") or {}).items():
-            params = object_(
-                {key: any_() for key in (action["params"].get("properties") or {})}
-            )
+            params = object_({key: any_() for key in (action["params"].get("properties") or {})})
             actions.append(define_action(name=name, description="", params=params))
 
-    return FixtureLibrary(
-        LibraryDefinition(components=components, actions=actions, root=spec.get("root"))
-    )
+    return FixtureLibrary(LibraryDefinition(components=components, actions=actions, root=spec.get("root")))
 
 
 def run_async(coro: Coroutine[Any, Any, T]) -> T:
     """Drive an async test body; the package itself never calls asyncio.run."""
     return asyncio.run(coro)
+
+
+def loop_test(fn: Callable[..., Any]) -> Callable[..., Any]:
+    """Run a sync test body with a live event loop, so call_soon/create_task have a loop to use."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> None:
+        async def main() -> None:
+            fn(*args, **kwargs)
+
+        asyncio.run(main())
+
+    return wrapper
 
 
 def match_object(actual: Any, expected: Any) -> bool:
@@ -121,7 +134,7 @@ def match_object(actual: Any, expected: Any) -> bool:
     if isinstance(expected, list):
         if not isinstance(actual, list) or len(actual) != len(expected):
             return False
-        return all(match_object(a, e) for a, e in zip(actual, expected))
+        return all(match_object(a, e) for a, e in zip(actual, expected, strict=False))
     return deep_same(actual, expected)
 
 

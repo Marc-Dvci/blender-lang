@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, cast
 
 from .._js import is_nullish
 from ..parser.ast import is_ast_node
@@ -54,23 +55,22 @@ def _evaluate_prop_value(
     if is_reactive_assign(value):
         if reactive_schema is not None and is_reactive_schema(reactive_schema):
             return value
-        state = context.get_state(value["target"])
+        state = context.get_state(cast("dict[str, Any]", value)["target"])
         return None if is_nullish(state) else state
 
     if is_ast_node(value):
-        if value["k"] == "StateRef" and reactive_schema is not None and is_reactive_schema(reactive_schema):
+        node = cast("dict[str, Any]", value)
+        if node["k"] == "StateRef" and reactive_schema is not None and is_reactive_schema(reactive_schema):
             return {
                 "__reactive": "assign",
-                "target": value["n"],
+                "target": node["n"],
                 "expr": {"k": "StateRef", "n": "$value"},
             }
-        result = evaluate(value, context, schema_ctx)
+        result = evaluate(node, context, schema_ctx)
         if is_element_node(result):
             return callbacks.recurse_element(result)
         if isinstance(result, list):
-            return [
-                callbacks.recurse_element(item) if is_element_node(item) else item for item in result
-            ]
+            return [callbacks.recurse_element(item) if is_element_node(item) else item for item in result]
         if is_reactive_assign(result) and not (
             reactive_schema is not None and is_reactive_schema(reactive_schema)
         ):

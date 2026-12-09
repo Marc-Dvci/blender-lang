@@ -27,9 +27,7 @@ def _collect_refs(node: ASTNode, out: set[str]) -> None:
     walk_ast(node, visit)
 
 
-def _gc_unreachable(
-    order: list[str], merged: dict[str, str], asts: dict[str, ASTNode], root_id: str
-) -> None:
+def _gc_unreachable(order: list[str], merged: dict[str, str], asts: dict[str, ASTNode], root_id: str) -> None:
     """Remove statements unreachable from root; $state variables are always kept."""
     if root_id not in asts:
         return

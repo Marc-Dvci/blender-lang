@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-
 from conftest import CallSpy, match_object
+
 from openui_lang._js import UNDEFINED, js_string
 from openui_lang.functions import define_function
 from openui_lang.library import create_library, define_component
@@ -59,7 +59,11 @@ def test_preserves_expression(kind, expression, expected, codes):
         EvaluationContext(
             get_state=lambda _n: 2,
             resolve_ref=lambda _n: UNDEFINED,
-            functions={"Format": RuntimeFunction(params=fn_schema["params"], fn=spy, returns=fn_schema.get("returns"))},
+            functions={
+                "Format": RuntimeFunction(
+                    params=fn_schema["params"], fn=spy, returns=fn_schema.get("returns")
+                )
+            },
         ),
     )
     assert value == {"value": expected}

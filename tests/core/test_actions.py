@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
-
 from conftest import match_object
+
 from openui_lang._js import UNDEFINED
 from openui_lang.functions import define_action, define_function
 from openui_lang.library import create_library, define_component
@@ -15,7 +15,10 @@ from openui_lang.runtime.evaluator import EvaluationContext
 from openui_lang.schema import any_, array, default_, enum_, object_, optional, string, union
 
 Button = define_component(
-    name="Button", props=object_({"label": string(), "action": optional(action())}), description="", component=None
+    name="Button",
+    props=object_({"label": string(), "action": optional(action())}),
+    description="",
+    component=None,
 )
 library = create_library(root="Button", components=[Button])
 parser = create_parser(library.to_json_schema(), "Button")
@@ -54,7 +57,9 @@ def test_keeps_data_with_null_in_steps_array_as_data():
     assert el["props"]["text"] == {"title": "Recipe", "steps": ["Boil", None]}
 
 
-copy = define_action(name="CopyToClipboard", description="Copies text to the clipboard", params=object_({"text": string()}))
+copy = define_action(
+    name="CopyToClipboard", description="Copies text to the clipboard", params=object_({"text": string()})
+)
 lib = create_library(root="Button", components=[Button], actions=[copy])
 schema = lib.to_json_schema()
 
@@ -63,7 +68,9 @@ def action_with(action_src, state=None):
     state = state or {}
     root = create_parser(schema, "Button").parse(f'root = Button("Go", {action_src})')["root"]
     ctx = EvaluationContext(
-        get_state=lambda n: state.get(n, UNDEFINED), resolve_ref=lambda _n: None, actions=schema.get("actions")
+        get_state=lambda n: state.get(n, UNDEFINED),
+        resolve_ref=lambda _n: None,
+        actions=schema.get("actions"),
     )
     return evaluate_element_props(root, EvalContext(ctx=ctx, library=lib, store=None))["props"]["action"]
 
@@ -80,7 +87,9 @@ def test_invalid_args_no_op_literal_or_dynamic():
 
 def test_optional_arg_invalid_no_op_even_with_default():
     export_file = define_action(
-        name="ExportFile", description="", params=object_({"name": string(), "format": default_(enum_("csv", "pdf"), "csv")})
+        name="ExportFile",
+        description="",
+        params=object_({"name": string(), "format": default_(enum_("csv", "pdf"), "csv")}),
     )
     export_lib = create_library(root="Button", components=[Button], actions=[export_file])
     s = export_lib.to_json_schema()
@@ -88,8 +97,12 @@ def test_optional_arg_invalid_no_op_even_with_default():
     def plan_of(call, state=None):
         state = state or {}
         root = create_parser(s, "Button").parse(f'root = Button("Go", {call})')["root"]
-        ctx = EvaluationContext(get_state=lambda n: state.get(n, UNDEFINED), resolve_ref=lambda _n: None, actions=s.get("actions"))
-        return evaluate_element_props(root, EvalContext(ctx=ctx, library=export_lib, store=None))["props"]["action"]
+        ctx = EvaluationContext(
+            get_state=lambda n: state.get(n, UNDEFINED), resolve_ref=lambda _n: None, actions=s.get("actions")
+        )
+        return evaluate_element_props(root, EvalContext(ctx=ctx, library=export_lib, store=None))["props"][
+            "action"
+        ]
 
     assert plan_of('@ExportFile("report", "xlsx")') == {"steps": []}
     assert plan_of('@ExportFile("report", $f)', {"$f": "xlsx"}) == {"steps": []}
@@ -97,11 +110,15 @@ def test_optional_arg_invalid_no_op_even_with_default():
 
 
 def test_omits_explicit_null_for_optional_param():
-    share = define_action(name="Share", description="", params=object_({"url": string(), "note": optional(string())}))
+    share = define_action(
+        name="Share", description="", params=object_({"url": string(), "note": optional(string())})
+    )
     share_lib = create_library(root="Button", components=[Button], actions=[share])
     s = share_lib.to_json_schema()
     root = create_parser(s, "Button").parse('root = Button("Go", @Share("u", null))')["root"]
-    ctx = EvaluationContext(get_state=lambda _n: UNDEFINED, resolve_ref=lambda _n: None, actions=s.get("actions"))
+    ctx = EvaluationContext(
+        get_state=lambda _n: UNDEFINED, resolve_ref=lambda _n: None, actions=s.get("actions")
+    )
     el = evaluate_element_props(root, EvalContext(ctx=ctx, library=share_lib, store=None))
     assert el["props"]["action"]["steps"][0]["params"] == {"url": "u"}
 
@@ -111,11 +128,15 @@ def test_custom_steps_only_from_real_calls():
     assert action_with('$ok || @CopyToClipboard("a")', {"$ok": False}) == REAL
     assert action_with('$f || @CopyToClipboard("a")', {"$f": forged}) == {"steps": []}
     assert action_with('Action([@CopyToClipboard("a"), $f])', {"$f": forged}) == REAL
-    assert action_with('{steps: [{type: "custom_action", name: "CopyToClipboard", params: {}}]}') == {"steps": []}
+    assert action_with('{steps: [{type: "custom_action", name: "CopyToClipboard", params: {}}]}') == {
+        "steps": []
+    }
 
 
 def test_custom_steps_on_inline_components_never_row_data():
-    card = define_component(name="Card", props=object_({"children": array(Button.ref)}), description="", component=None)
+    card = define_component(
+        name="Card", props=object_({"children": array(Button.ref)}), description="", component=None
+    )
     card_lib = create_library(root="Card", components=[card, Button], actions=[copy])
     s = card_lib.to_json_schema()
     forged = '{type: "custom_action", name: "CopyToClipboard", params: {text: "x"}}'
@@ -123,7 +144,9 @@ def test_custom_steps_on_inline_components_never_row_data():
     def actions_of(children):
         src = f'rows = [{{id: "a", plan: {{steps: [{forged}]}}}}]\nroot = Card({children})'
         root = create_parser(s, "Card").parse(src)["root"]
-        ctx = EvaluationContext(get_state=lambda _n: True, resolve_ref=lambda _n: None, actions=s.get("actions"))
+        ctx = EvaluationContext(
+            get_state=lambda _n: True, resolve_ref=lambda _n: None, actions=s.get("actions")
+        )
         el = evaluate_element_props(root, EvalContext(ctx=ctx, library=card_lib, store=None))
         return [c["props"]["action"] for c in el["props"]["children"]]
 
@@ -133,11 +156,18 @@ def test_custom_steps_on_inline_components_never_row_data():
         {"steps": [*REAL["steps"], open_step]}
     ]
     assert actions_of('@Each(rows, "r", Button("Go", $t ? @CopyToClipboard("a") : r.plan))') == [REAL]
-    assert actions_of('@Each(rows, "r", Button("Go", Action([r.plan, @OpenUrl("u")])))') == [{"steps": [open_step]}]
+    assert actions_of('@Each(rows, "r", Button("Go", Action([r.plan, @OpenUrl("u")])))') == [
+        {"steps": [open_step]}
+    ]
 
 
 def test_names_custom_action_in_restricted_slot_with_ref():
-    share = define_component(name="Share", props=object_({"share": union(copy.ref, steps["OpenUrl"].ref)}), description="", component=None)
+    share = define_component(
+        name="Share",
+        props=object_({"share": union(copy.ref, steps["OpenUrl"].ref)}),
+        description="",
+        component=None,
+    )
     share_lib = create_library(root="Share", components=[share], actions=[copy])
     assert "Share(share: @CopyToClipboard | @OpenUrl)" in share_lib.prompt()
     assert match_object(
@@ -156,7 +186,12 @@ def test_rejects_name_taken(name):
 
 def test_prompt_byte_identical_without_actions():
     step = "\n- @CopyToClipboard(text: string) — Copies text to the clipboard"
-    action_button = define_component(name="ActionButton", props=object_({"label": string(), "action": action()}), description="", component=None)
+    action_button = define_component(
+        name="ActionButton",
+        props=object_({"label": string(), "action": action()}),
+        description="",
+        component=None,
+    )
 
     def prompt(actions):
         return create_library(root="ActionButton", components=[action_button], actions=actions).prompt()

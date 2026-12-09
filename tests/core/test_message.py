@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from conftest import match_object
+
 from openui_lang.message import build_message, parse_message
 
 
@@ -54,7 +55,9 @@ def test_holds_back_mid_line_content_line_cut_mid_stream():
     header = raw.index("]]>", 3)
     for end in [header + 3, header + 14, raw.index("\nroot = B")]:
         assert parse_message(raw[:end], streaming=True)["content"] == 'root = A("Broken'
-    assert match_object(parse_message(raw, streaming=True), {"content": "root = B()", "attributes": {"v": "2"}})
+    assert match_object(
+        parse_message(raw, streaming=True), {"content": "root = B()", "attributes": {"v": "2"}}
+    )
 
 
 def test_ignores_end_line_before_winning_content():

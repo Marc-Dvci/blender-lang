@@ -8,8 +8,17 @@ import json
 from typing import Any
 
 import pytest
+from conftest import (
+    FIXTURES,
+    deep_same,
+    fixture_dirs,
+    js_roundtrip,
+    load_spec,
+    make_fixture_library,
+    read_fixture,
+    run_async,
+)
 
-from conftest import FIXTURES, deep_same, fixture_dirs, js_roundtrip, load_spec, make_fixture_library, read_fixture, run_async
 from openui_lang._js import UNDEFINED
 from openui_lang.runtime.renderer.headless import HeadlessInputs, create_headless_renderer
 from openui_lang.runtime.state_field import resolve_state_field
@@ -52,7 +61,9 @@ def _handlers_of(view: Any, root: dict[str, Any] | None) -> tuple[dict[str, Any]
                 lambda field_name, next_value: view.set_field_value(form_name, None, field_name, next_value),
             )
 
-            def on_type(text: str, field: Any = field, p: dict[str, Any] = p, form_name: str | None = form_name) -> Any:
+            def on_type(
+                text: str, field: Any = field, p: dict[str, Any] = p, form_name: str | None = form_name
+            ) -> Any:
                 if field.is_reactive:
                     return field.set_value(text)
                 return view.set_field_value(form_name, "input", p.get("name"), text)

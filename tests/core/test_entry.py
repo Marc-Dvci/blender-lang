@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from conftest import match_object
+
 from openui_lang._js import UNDEFINED
 from openui_lang.parser.parser import parse
 from openui_lang.parser.types import ParamMap

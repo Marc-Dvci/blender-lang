@@ -79,7 +79,9 @@ def parse_message(raw: str, streaming: bool = False) -> dict[str, Any]:
             if i == len(lines) - 2 and lines[i + 1] == "":
                 break
             continue
-        sections.append({"kind": match.group(1), "attributes": _read_attributes(match.group(2) or ""), "lines": []})
+        sections.append(
+            {"kind": match.group(1), "attributes": _read_attributes(match.group(2) or ""), "lines": []}
+        )
     if held:
         close()
 
@@ -96,7 +98,12 @@ def parse_message(raw: str, streaming: bool = False) -> dict[str, Any]:
     winner = sections[win]
     # Like context, an `end` before the winning content belongs to an earlier attempt.
     end = end_at >= win
-    return {"content": "\n".join(winner["lines"]), "context": context, "attributes": winner["attributes"], "end": end}
+    return {
+        "content": "\n".join(winner["lines"]),
+        "context": context,
+        "attributes": winner["attributes"],
+        "end": end,
+    }
 
 
 def _last_index(items: list[Any], value: Any) -> int:

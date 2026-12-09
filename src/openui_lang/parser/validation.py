@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from .._js import UNDEFINED, is_nullish, json_stringify, js_type, js_typeof
+from .._js import UNDEFINED, is_nullish, js_type, js_typeof, json_stringify
 from .ast import is_ast_node
 from .types import MaterializeCtx, ParamDef, ValidationError, is_element_node
 
@@ -142,16 +142,16 @@ def _validation_message(component: str, path: str, issue: dict[str, Any]) -> str
         if reason == "not-component":
             return "root does not evaluate to a component"
         if reason == "fallback":
-            return f"No root statement. Rendering the first statement that calls the root component {component}"
+            return (
+                f"No root statement. Rendering the first statement that calls the root component {component}"
+            )
         if component:
             return f"No root statement, and no statement calls the root component {component}"
         return "No root statement"
     raise ValueError(f"unknown validation issue {code}")
 
 
-def push_validation_issue(
-    ctx: MaterializeCtx, component: str, path: str, issue: dict[str, Any]
-) -> None:
+def push_validation_issue(ctx: MaterializeCtx, component: str, path: str, issue: dict[str, Any]) -> None:
     error: ValidationError = {
         "code": issue["code"],
         "component": component,
@@ -299,9 +299,7 @@ def _validate_leaf_value(
     return False
 
 
-def validate_schema_value(
-    value: Any, schema: Any, component: str, path: str, ctx: MaterializeCtx
-) -> Any:
+def validate_schema_value(value: Any, schema: Any, component: str, path: str, ctx: MaterializeCtx) -> Any:
     """Recursively validate a materialized value against a JSON Schema fragment.
 
     Reports every violation, then applies the edge rule at each recursion: schema default →
@@ -319,7 +317,13 @@ def validate_schema_value(
     if _is_composite_schema(schema):
         if not _is_only_component_slot(schema, ctx):
             return value
-        actual = "array" if isinstance(value, list) else "plain object" if isinstance(value, dict) else js_typeof(value)
+        actual = (
+            "array"
+            if isinstance(value, list)
+            else "plain object"
+            if isinstance(value, dict)
+            else js_typeof(value)
+        )
         push_validation_issue(
             ctx,
             component,

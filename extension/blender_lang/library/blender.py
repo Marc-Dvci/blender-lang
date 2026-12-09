@@ -28,7 +28,10 @@ COMPONENTS: dict[str, dict[str, Any]] = {
         "world, camera, view_settings or objects['Name'] / materials['Name'] / lights['Name'] and follows "
         "Blender's data paths. Edits apply live and Ctrl+Z undoes them.",
         {
-            "path": {**_STR, "description": "e.g. material.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value"},
+            "path": {
+                **_STR,
+                "description": "e.g. material.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value",
+            },
             "label": _STR,
             "slider": _BOOL,
             "expand": _BOOL,
@@ -87,7 +90,11 @@ GROUP = {
 ACTIONS: dict[str, dict[str, Any]] = {
     "SelectObjects": {
         "description": "Selects objects by name in the viewport and makes the first one active",
-        "params": {"type": "object", "properties": {"names": {"type": "array", "items": _STR}}, "required": ["names"]},
+        "params": {
+            "type": "object",
+            "properties": {"names": {"type": "array", "items": _STR}},
+            "required": ["names"],
+        },
     },
     "FrameSelected": {
         "description": "Frames the selected objects in the 3D viewport",

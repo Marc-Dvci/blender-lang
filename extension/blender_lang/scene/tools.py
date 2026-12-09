@@ -90,7 +90,11 @@ def heaviest_objects(args: dict[str, Any]) -> dict[str, Any]:
     limit = int(args.get("limit") or 5)
     depsgraph = bpy.context.evaluated_depsgraph_get()
     rows = [
-        {"name": o.name, "faces": scene_context.face_count(o, depsgraph), "base_faces": scene_context.face_count(o)}
+        {
+            "name": o.name,
+            "faces": scene_context.face_count(o, depsgraph),
+            "base_faces": scene_context.face_count(o),
+        }
         for o in bpy.context.scene.objects
         if o.type == "MESH"
     ]
@@ -201,7 +205,8 @@ def set_material(args: dict[str, Any]) -> dict[str, Any]:
         raise ToolError("Name at least one object")
     material_name = str(args.get("name") or "Blender Lang material")
     material = bpy.data.materials.get(material_name) or bpy.data.materials.new(material_name)
-    material.use_nodes = True
+    if bpy.app.version < (5, 0, 0) and not material.use_nodes:
+        material.use_nodes = True  # Blender 5 materials always use nodes
     node = scene_context.principled_node(material)
     if node is None:
         raise ToolError(f"'{material.name}' has no Principled BSDF")
@@ -376,7 +381,9 @@ TOOL_SPECS: list[dict[str, Any]] = [
     {
         "name": "scene_objects",
         "description": "Objects in the scene: name, type, faces (after modifiers), materials, modifiers, selected.",
-        "inputSchema": _obj({"type": {**_STR, "description": "MESH, LIGHT, CAMERA..."}, "selected_only": _BOOL}),
+        "inputSchema": _obj(
+            {"type": {**_STR, "description": "MESH, LIGHT, CAMERA..."}, "selected_only": _BOOL}
+        ),
         "outputSchema": _obj({"rows": _ROWS, "count": _NUM}),
     },
     {
@@ -407,7 +414,9 @@ TOOL_SPECS: list[dict[str, Any]] = [
         "name": "add_modifier",
         "description": "Adds a modifier (BEVEL, SUBSURF, DECIMATE, ARRAY, MIRROR, SOLIDIFY, WEIGHTED_NORMAL, ...) "
         "with optional settings such as {width: 0.02, segments: 3} or {ratio: 0.5}. Undoable.",
-        "inputSchema": _obj({"object": _STR, "type": _STR, "settings": {"type": "object"}}, ["object", "type"]),
+        "inputSchema": _obj(
+            {"object": _STR, "type": _STR, "settings": {"type": "object"}}, ["object", "type"]
+        ),
         "outputSchema": _obj({"object": _STR, "modifier": _STR, "faces": _NUM}),
     },
     {
@@ -450,20 +459,30 @@ TOOL_SPECS: list[dict[str, Any]] = [
     {
         "name": "make_turntable",
         "description": "Adds a camera that orbits an object once over the frame range and makes it the scene camera.",
-        "inputSchema": _obj({"target": _STR, "frames": _NUM, "radius": _NUM, "height": _NUM, "lens": _NUM}, ["target"]),
+        "inputSchema": _obj(
+            {"target": _STR, "frames": _NUM, "radius": _NUM, "height": _NUM, "lens": _NUM}, ["target"]
+        ),
         "outputSchema": _obj({"camera": _STR, "frames": _NUM, "radius": _NUM}),
     },
     {
         "name": "set_render",
         "description": "Changes render settings: engine (CYCLES or EEVEE), samples, denoise, resolution_percentage.",
-        "inputSchema": _obj({"engine": _STR, "samples": _NUM, "denoise": _BOOL, "resolution_percentage": _NUM}),
+        "inputSchema": _obj(
+            {"engine": _STR, "samples": _NUM, "denoise": _BOOL, "resolution_percentage": _NUM}
+        ),
         "outputSchema": _obj({"engine": _STR, "samples": _NUM}),
     },
     {
         "name": "add_light",
         "description": "Adds a POINT, SUN, SPOT or AREA light aimed at the origin. color is #rrggbb.",
         "inputSchema": _obj(
-            {"type": _STR, "energy": _NUM, "color": _STR, "location": {"type": "array", "items": _NUM}, "name": _STR}
+            {
+                "type": _STR,
+                "energy": _NUM,
+                "color": _STR,
+                "location": {"type": "array", "items": _NUM},
+                "name": _STR,
+            }
         ),
         "outputSchema": _obj({"light": _STR, "energy": _NUM}),
     },

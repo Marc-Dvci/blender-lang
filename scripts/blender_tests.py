@@ -27,7 +27,17 @@ def main() -> None:
     build_extension.install(blender, package)
     extra = ["-k", args.pattern] if args.pattern else []
     result = subprocess.run(
-        [blender, "-b", "--factory-startup", "--python-exit-code", "1", "-P", str(ROOT / "tests" / "blender" / "test_extension.py"), "--", *extra],
+        [
+            blender,
+            "-b",
+            "--factory-startup",
+            "--python-exit-code",
+            "1",
+            "-P",
+            str(ROOT / "tests" / "blender" / "test_extension.py"),
+            "--",
+            *extra,
+        ],
         env=build_extension.blender_env(),
     )
     sys.exit(result.returncode)

@@ -44,7 +44,13 @@ class Layout:
         return child
 
     def _leaf(self, kind: str, **args: Any) -> dict[str, Any]:
-        leaf = {"call": kind, "args": args, "alert": self.alert, "active": self.active, "enabled": self.enabled}
+        leaf = {
+            "call": kind,
+            "args": args,
+            "alert": self.alert,
+            "active": self.active,
+            "enabled": self.enabled,
+        }
         self.children.append(leaf)
         return leaf
 
@@ -120,7 +126,11 @@ class Layout:
         return out
 
     def texts(self) -> list[str]:
-        return [str(leaf["args"].get("text", "")) for leaf in self.walk() if leaf["call"] in {"label", "operator", "prop", "prop_enum", "progress"}]
+        return [
+            str(leaf["args"].get("text", ""))
+            for leaf in self.walk()
+            if leaf["call"] in {"label", "operator", "prop", "prop_enum", "progress"}
+        ]
 
     def calls(self, kind: str) -> list[dict[str, Any]]:
         return [leaf for leaf in self.walk() if leaf["call"] == kind]

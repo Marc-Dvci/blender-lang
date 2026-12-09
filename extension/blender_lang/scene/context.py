@@ -34,9 +34,10 @@ def face_count(obj: bpy.types.Object, depsgraph: bpy.types.Depsgraph | None = No
 
 
 def principled_node(material: bpy.types.Material | None) -> bpy.types.Node | None:
-    if material is None or not material.use_nodes or material.node_tree is None:
+    tree = material.node_tree if material is not None else None
+    if tree is None:
         return None
-    for node in material.node_tree.nodes:
+    for node in tree.nodes:
         if node.type == "BSDF_PRINCIPLED":
             return node
     return None
@@ -87,14 +88,21 @@ def object_summary(obj: bpy.types.Object, depsgraph: bpy.types.Depsgraph | None)
         info["materials"] = [slot.material.name for slot in obj.material_slots if slot.material]
     if obj.type == "LIGHT":
         root = f"objects['{obj.name}'].data"
-        info["light"] = {"type": obj.data.type, "energy": _round(obj.data.energy), "color": _round(obj.data.color)}
+        info["light"] = {
+            "type": obj.data.type,
+            "energy": _round(obj.data.energy),
+            "color": _round(obj.data.color),
+        }
         info["paths"] = {"energy": f"{root}.energy", "color": f"{root}.color"}
         if obj.data.type == "AREA":
             info["paths"]["size"] = f"{root}.size"
         elif obj.data.type in {"POINT", "SPOT"}:
             info["paths"]["radius"] = f"{root}.shadow_soft_size"
     if obj.type == "CAMERA":
-        info["paths"] = {"lens": f"objects['{obj.name}'].data.lens", "dof": f"objects['{obj.name}'].data.dof.use_dof"}
+        info["paths"] = {
+            "lens": f"objects['{obj.name}'].data.lens",
+            "dof": f"objects['{obj.name}'].data.dof.use_dof",
+        }
     return info
 
 
@@ -161,7 +169,9 @@ def example_paths(context: bpy.types.Context) -> list[str]:
     active = context.view_layer.objects.active
     if active is not None:
         for modifier in active.modifiers[:3]:
-            prop = {"BEVEL": "width", "SUBSURF": "levels", "DECIMATE": "ratio", "ARRAY": "count"}.get(modifier.type)
+            prop = {"BEVEL": "width", "SUBSURF": "levels", "DECIMATE": "ratio", "ARRAY": "count"}.get(
+                modifier.type
+            )
             if prop:
                 paths.append(f"object.modifiers['{modifier.name}'].{prop}")
         if active.type == "LIGHT":

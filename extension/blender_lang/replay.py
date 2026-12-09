@@ -67,7 +67,10 @@ class Recording:
             scene=str(data.get("scene", "")),
             notes=dict(data.get("notes") or {}),
             repairs=[
-                {"problems": list(r.get("problems") or []), "chunks": [(float(t), str(x)) for t, x in r["chunks"]]}
+                {
+                    "problems": list(r.get("problems") or []),
+                    "chunks": [(float(t), str(x)) for t, x in r["chunks"]],
+                }
                 for r in data.get("repairs") or []
             ],
         )
@@ -96,7 +99,10 @@ def examples() -> list[tuple[str, Recording]]:
 
 
 def play_chunks(
-    chunks: list[tuple[float, str]], on_delta: Callable[[str], None], on_done: Callable[[], None], speed: float = 1.0
+    chunks: list[tuple[float, str]],
+    on_delta: Callable[[str], None],
+    on_done: Callable[[], None],
+    speed: float = 1.0,
 ) -> None:
     """Schedule every chunk at its recorded time on the extension's loop, then ``on_done``."""
     event_loop = loop.get_loop()

@@ -177,7 +177,9 @@ class Session:
         scene = scene_context.summarize()
         content = prompt
         if context is not None:
-            content += "\n\nContext from the interface: " + (context if isinstance(context, str) else json.dumps(context))
+            content += "\n\nContext from the interface: " + (
+                context if isinstance(context, str) else json.dumps(context)
+            )
         content += "\n\nScene context: " + json.dumps(scene, separators=(",", ":"))
         answer = Answer(prompt=prompt)
         if edit_of is not None:
@@ -191,7 +193,9 @@ class Session:
         self._stream(answer, messages, answer.recording)
         return answer
 
-    def _stream(self, answer: Answer, messages: list[dict[str, str]], recording: list[tuple[float, str]]) -> None:
+    def _stream(
+        self, answer: Answer, messages: list[dict[str, str]], recording: list[tuple[float, str]]
+    ) -> None:
         started = time.perf_counter()
 
         def on_delta(text: str) -> None:
@@ -223,7 +227,9 @@ class Session:
 
     def _repair(self, answer: Answer, found: list[dict[str, Any]]) -> None:
         """Send the problems back in edit mode; the corrected statements merge into the answer."""
-        listed = "\n".join(f"- {p.get('statementId') or 'program'}: {p.get('code')}: {p.get('message')}" for p in found)
+        listed = "\n".join(
+            f"- {p.get('statementId') or 'program'}: {p.get('code')}: {p.get('message')}" for p in found
+        )
         content = (
             f"{answer.request}\n\nCurrent program:\n{answer.program}\n\n"
             f"These statements have problems:\n{listed}\n\n"

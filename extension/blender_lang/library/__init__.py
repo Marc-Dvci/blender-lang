@@ -48,7 +48,10 @@ def library_spec() -> dict[str, Any]:
     for name, schema in blender_group.COMPONENTS.items():
         defs[name] = schema
         spec["schema"]["properties"][name] = {"$ref": f"#/$defs/{name}"}
-        spec["components"][name] = {"signature": _signature(name, schema), "description": schema["description"]}
+        spec["components"][name] = {
+            "signature": _signature(name, schema),
+            "description": schema["description"],
+        }
     # Blender components may go wherever the default library takes a list of content components.
     for name, schema in defs.items():
         if name in blender_group.COMPONENTS:

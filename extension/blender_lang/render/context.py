@@ -26,7 +26,9 @@ class DrawContext:
     form: str | None = None
     key: str = "root"
 
-    def at(self, layout: bpy.types.UILayout | None = None, key: object = None, form: Any = _KEEP) -> DrawContext:
+    def at(
+        self, layout: bpy.types.UILayout | None = None, key: object = None, form: Any = _KEEP
+    ) -> DrawContext:
         """A context for a child: a new layout, a longer key, or a form scope."""
         return replace(
             self,

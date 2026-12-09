@@ -40,7 +40,9 @@ class ExtensionTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        bpy.ops.wm.open_mainfile(filepath=str(ROOT / "examples" / "studio.blend"))
+        # Built by script so the same scene exists on every supported Blender version.
+        sys.path.insert(0, str(ROOT / "scripts"))
+        importlib.import_module("build_demo_scene").build()
         bpy.ops.preferences.addon_enable(module=MODULE)
         cls.session = module("session")
         cls.engine = module("engine")
@@ -104,18 +106,31 @@ class ExtensionTest(unittest.TestCase):
     # ─── drawing ───────────────────────────────────────────────────────────
 
     def test_gallery_of_all_components_draws_natively(self) -> None:
-        program = (ROOT / "extension" / "blender_lang" / "examples" / "gallery.oui").read_text(encoding="utf-8")
+        program = (ROOT / "extension" / "blender_lang" / "examples" / "gallery.oui").read_text(
+            encoding="utf-8"
+        )
         answer = self.answer(program)
         layout = self.render(answer)
         self.assertEqual(answer.render_errors, {})
         self.assertEqual(answer.errors(), [])
         kinds = {leaf["call"] for leaf in layout.walk()}
-        for call in ("label", "prop", "operator", "progress", "template_icon", "template_preview", "template_node_inputs", "template_color_picker"):
+        for call in (
+            "label",
+            "prop",
+            "operator",
+            "progress",
+            "template_icon",
+            "template_preview",
+            "template_node_inputs",
+            "template_color_picker",
+        ):
             self.assertIn(call, kinds)
         self.assertGreater(len(layout.calls("prop")), 20)
 
     def test_gallery_streams_frame_by_frame(self) -> None:
-        program = (ROOT / "extension" / "blender_lang" / "examples" / "gallery.oui").read_text(encoding="utf-8")
+        program = (ROOT / "extension" / "blender_lang" / "examples" / "gallery.oui").read_text(
+            encoding="utf-8"
+        )
         answer = self.answer("", streaming=True)
         timings = []
         for start in range(0, len(program), 23):
@@ -136,7 +151,9 @@ class ExtensionTest(unittest.TestCase):
             "p95_ms": round(1000 * timings[int(len(timings) * 0.95)], 2),
             "blender": bpy.app.version_string,
         }
-        (ROOT / "tests" / "blender" / "streaming-report.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
+        (ROOT / "tests" / "blender" / "streaming-report.json").write_text(
+            json.dumps(report, indent=1) + "\n", encoding="utf-8"
+        )
 
     # ─── bindings ──────────────────────────────────────────────────────────
 
@@ -150,13 +167,21 @@ class ExtensionTest(unittest.TestCase):
 
     def test_prop_paths_only_reach_rna_properties(self) -> None:
         paths = module("scene.paths")
-        for bad in ("bpy.ops.wm.quit_blender", "__import__('os')", "objects['Mug'].__class__", "object", "nothing.here"):
+        for bad in (
+            "bpy.ops.wm.quit_blender",
+            "__import__('os')",
+            "objects['Mug'].__class__",
+            "object",
+            "nothing.here",
+        ):
             with self.assertRaises(paths.PathError, msg=bad):
                 paths.resolve(bad)
         self.assertEqual(paths.resolve("objects['Mug'].location[2]").index, 2)
 
     def test_typed_value_reaches_openui_state(self) -> None:
-        answer = self.answer('root = Stack([f])\nf = Form("f", Buttons([]), [FormControl("Name", Input("name"))])')
+        answer = self.answer(
+            'root = Stack([f])\nf = Form("f", Buttons([]), [FormControl("Name", Input("name"))])'
+        )
         layout = self.render(answer)
         ident = next(p["args"]["prop"] for p in layout.calls("prop"))
         setattr(bpy.context.window_manager.blender_lang_fields, ident, "Turntable")
@@ -239,7 +264,9 @@ class ExtensionTest(unittest.TestCase):
 
     def test_recorded_answer_replays_with_its_chunks(self) -> None:
         replay = module("replay")
-        recording = replay.Recording(prompt="hello", chunks=[(0.0, "root = Stack([t])\n"), (0.01, 't = TextContent("Hi")')])
+        recording = replay.Recording(
+            prompt="hello", chunks=[(0.0, "root = Stack([t])\n"), (0.01, 't = TextContent("Hi")')]
+        )
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "r.json"
             replay.save(recording, path)

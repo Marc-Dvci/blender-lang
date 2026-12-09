@@ -64,7 +64,17 @@ def blender_env() -> dict[str, str]:
 def build_zip(blender: str) -> Path:
     DIST.mkdir(exist_ok=True)
     subprocess.run(
-        [blender, "--factory-startup", "--command", "extension", "build", "--source-dir", str(EXTENSION), "--output-dir", str(DIST)],
+        [
+            blender,
+            "--factory-startup",
+            "--command",
+            "extension",
+            "build",
+            "--source-dir",
+            str(EXTENSION),
+            "--output-dir",
+            str(DIST),
+        ],
         check=True,
         env=blender_env(),
     )
@@ -74,7 +84,17 @@ def build_zip(blender: str) -> Path:
 
 def install(blender: str, package: Path) -> None:
     subprocess.run(
-        [blender, "--factory-startup", "--command", "extension", "install-file", "-r", "user_default", "--enable", str(package)],
+        [
+            blender,
+            "--factory-startup",
+            "--command",
+            "extension",
+            "install-file",
+            "-r",
+            "user_default",
+            "--enable",
+            str(package),
+        ],
         check=True,
         env=blender_env(),
     )

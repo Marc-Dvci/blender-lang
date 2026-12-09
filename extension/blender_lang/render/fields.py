@@ -124,7 +124,9 @@ def _make_property(spec: FieldSpec) -> Any:
             limits = {k: int(v) for k, v in limits.items()}
             if spec.step:
                 limits["step"] = max(1, int(spec.step))
-            return bpy.props.IntProperty(subtype=spec.subtype if spec.subtype != "NONE" else "NONE", **limits, **common)
+            return bpy.props.IntProperty(
+                subtype=spec.subtype if spec.subtype != "NONE" else "NONE", **limits, **common
+            )
         if spec.step:
             # Blender's float step is in hundredths of a unit.
             limits["step"] = max(1, int(round(spec.step * 100)))

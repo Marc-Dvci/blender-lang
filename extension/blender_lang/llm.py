@@ -91,7 +91,11 @@ class Stream:
             "max_tokens": self.endpoint.max_tokens,
             **self.endpoint.extra_body,
         }
-        headers = {"Content-Type": "application/json", "Accept": "text/event-stream", "User-Agent": USER_AGENT}
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream",
+            "User-Agent": USER_AGENT,
+        }
         if self.endpoint.api_key:
             headers["Authorization"] = f"Bearer {self.endpoint.api_key}"
         url = self.endpoint.base_url.rstrip("/") + "/chat/completions"

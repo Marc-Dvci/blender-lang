@@ -52,7 +52,9 @@ def image_text(ctx: DrawContext, p: dict[str, Any]) -> None:
     container = ctx.layout.column(align=True) if vertical else ctx.layout.row()
     icon_value = images.icon_for(p.get("src"))
     if icon_value is not None:
-        container.template_icon(icon_value=icon_value, scale=3.0 if "imageSize" not in p else max(1.5, float(p["imageSize"]) / 24))
+        container.template_icon(
+            icon_value=icon_value, scale=3.0 if "imageSize" not in p else max(1.5, float(p["imageSize"]) / 24)
+        )
     else:
         container.label(text="", icon="IMAGE_DATA")
     body = container.column(align=True)
@@ -114,7 +116,9 @@ def with_item_context(action: Any, context: dict[str, Any]) -> Any:
                 if existing is None:
                     step = {**step, "context": suffix}
                 else:
-                    text_ = existing if isinstance(existing, str) else json.dumps(existing, separators=(",", ":"))
+                    text_ = (
+                        existing if isinstance(existing, str) else json.dumps(existing, separators=(",", ":"))
+                    )
                     step = {**step, "context": f"{text_}\n{suffix}"}
             steps.append(step)
         return {**action, "steps": steps}
@@ -147,15 +151,21 @@ def _block(ctx: DrawContext, p: dict[str, Any], item_type: str, draw_item: Any) 
         box = grid.box().column()
         title = draw_item(ctx.at(layout=box, key=index), props)
         if p.get("action") is not None:
-            action = with_item_context(p["action"], {"itemIndex": index, "itemId": props.get("id"), "itemTitle": title})
-            ctx.at(layout=box, key=index).button(box, "Open", action, icon="FORWARD", variant="secondary", label_for_event=str(title or ""))
+            action = with_item_context(
+                p["action"], {"itemIndex": index, "itemId": props.get("id"), "itemTitle": title}
+            )
+            ctx.at(layout=box, key=index).button(
+                box, "Open", action, icon="FORWARD", variant="secondary", label_for_event=str(title or "")
+            )
     if p.get("layout") == "carousel" and len(items) > 1:
         page = shown[0][0]
         nav = ctx.layout.row(align=True)
         nav.alignment = "CENTER"
         common.ui_button(ctx, nav, "page", max(0, page - 1), "", "TRIA_LEFT", enabled=page > 0)
         nav.label(text=f"{page + 1} / {len(items)}")
-        common.ui_button(ctx, nav, "page", min(len(items) - 1, page + 1), "", "TRIA_RIGHT", enabled=page < len(items) - 1)
+        common.ui_button(
+            ctx, nav, "page", min(len(items) - 1, page + 1), "", "TRIA_RIGHT", enabled=page < len(items) - 1
+        )
 
 
 def _snippet(ctx: DrawContext, p: dict[str, Any]) -> Any:

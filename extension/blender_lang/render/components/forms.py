@@ -21,9 +21,15 @@ def _register(ctx: DrawContext, name: str, rules: Any, state: engine.StateField)
         ctx.answer.register_validator(ctx.form, name, rules, lambda: state.value)
 
 
-def _choices(items: list[dict[str, Any]], value_key: str = "value", label_key: str = "label") -> tuple[tuple[str, str, str], ...]:
+def _choices(
+    items: list[dict[str, Any]], value_key: str = "value", label_key: str = "label"
+) -> tuple[tuple[str, str, str], ...]:
     return tuple(
-        (str(i.get(value_key, "")), str(i.get(label_key) or i.get("title") or i.get(value_key, "")), str(i.get("description") or i.get("subtitle") or ""))
+        (
+            str(i.get(value_key, "")),
+            str(i.get(label_key) or i.get("title") or i.get(value_key, "")),
+            str(i.get("description") or i.get("subtitle") or ""),
+        )
         for i in items
         if i.get(value_key) is not None
     )
@@ -109,7 +115,9 @@ def date_picker(ctx: DrawContext, p: dict[str, Any]) -> None:
             part_state = engine.LocalState(
                 f"{name}.{part}",
                 lambda part=part: (state.value or {}).get(part, "") if isinstance(state.value, dict) else "",
-                lambda v, part=part: state.set({**(state.value if isinstance(state.value, dict) else {}), part: v}),
+                lambda v, part=part: state.set(
+                    {**(state.value if isinstance(state.value, dict) else {}), part: v}
+                ),
             )
             spec = fields.FieldSpec(key=ctx.field_key(f"{name}.{part}"), kind="STRING", label=part.title())
             ctx.field(col, spec, part_state, text=part.title())
@@ -156,8 +164,16 @@ def slider(ctx: DrawContext, p: dict[str, Any]) -> None:
             value[index] = v
             state.set(value)
 
-        spec = fields.FieldSpec(key=ctx.field_key(f"{name}[{index}]"), kind=kind, min=low, max=high, step=step)
-        ctx.field(col, spec, engine.LocalState(name, get, put), text=("From" if index == 0 else "To") if count == 2 else "", slider=True)
+        spec = fields.FieldSpec(
+            key=ctx.field_key(f"{name}[{index}]"), kind=kind, min=low, max=high, step=step
+        )
+        ctx.field(
+            col,
+            spec,
+            engine.LocalState(name, get, put),
+            text=("From" if index == 0 else "To") if count == 2 else "",
+            slider=True,
+        )
 
 
 def _bool_group(ctx: DrawContext, p: dict[str, Any], item_type: str, toggle: bool) -> None:
@@ -178,7 +194,9 @@ def _bool_group(ctx: DrawContext, p: dict[str, Any], item_type: str, toggle: boo
         def put(v: Any, key: str = key) -> None:
             state.set({**(state.value if isinstance(state.value, dict) else defaults), key: bool(v)})
 
-        spec = fields.FieldSpec(key=ctx.field_key(f"{name}.{key}"), kind="BOOL", label=str(item.get("label") or key))
+        spec = fields.FieldSpec(
+            key=ctx.field_key(f"{name}.{key}"), kind="BOOL", label=str(item.get("label") or key)
+        )
         ctx.field(box, spec, engine.LocalState(name, get, put), toggle=toggle)
         if item.get("description"):
             ctx.at(layout=box).label(item["description"], icon="BLANK1", dim=True)
@@ -238,18 +256,26 @@ def _multi_choice(ctx: DrawContext, p: dict[str, Any], item_type: str, draw_item
             else:
                 state.set(value if on else None)
 
-        spec = fields.FieldSpec(key=ctx.field_key(f"{name}={value}"), kind="BOOL", label=str(item.get("label") or item.get("title") or value))
+        spec = fields.FieldSpec(
+            key=ctx.field_key(f"{name}={value}"),
+            kind="BOOL",
+            label=str(item.get("label") or item.get("title") or value),
+        )
         draw_item(ctx, grid, item, spec, engine.LocalState(name, get, put))
 
 
-def _chip(ctx: DrawContext, layout: Any, item: dict[str, Any], spec: fields.FieldSpec, state: engine.LocalState) -> None:
+def _chip(
+    ctx: DrawContext, layout: Any, item: dict[str, Any], spec: fields.FieldSpec, state: engine.LocalState
+) -> None:
     icon_name = common.props(item.get("icon")).get("name") if item.get("icon") else None
     cell = layout.row(align=True)
     cell.enabled = not item.get("disabled")
     ctx.field(cell, spec, state, toggle=True, icon=icons.icon(icon_name) if icon_name else "NONE")
 
 
-def _option_card(ctx: DrawContext, layout: Any, item: dict[str, Any], spec: fields.FieldSpec, state: engine.LocalState) -> None:
+def _option_card(
+    ctx: DrawContext, layout: Any, item: dict[str, Any], spec: fields.FieldSpec, state: engine.LocalState
+) -> None:
     box = layout.box().column(align=True)
     box.enabled = not item.get("disabled")
     top = item.get("topContent")
@@ -277,4 +303,6 @@ def option_cards(ctx: DrawContext, p: dict[str, Any]) -> None:
     _multi_choice(ctx, p, "OptionCard", _option_card)
 
 
-_HAS_PLACEHOLDER = "placeholder" in {prm.identifier for prm in bpy.types.UILayout.bl_rna.functions["prop"].parameters}
+_HAS_PLACEHOLDER = "placeholder" in {
+    prm.identifier for prm in bpy.types.UILayout.bl_rna.functions["prop"].parameters
+}

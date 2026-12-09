@@ -11,7 +11,9 @@ from ..draw import component, draw_children, draw_value
 from . import common
 
 
-def stack_layout(ctx: DrawContext, direction: Any, gap: Any, justify: Any, wrap: Any, layout: Any = None) -> Any:
+def stack_layout(
+    ctx: DrawContext, direction: Any, gap: Any, justify: Any, wrap: Any, layout: Any = None
+) -> Any:
     """The Blender layout for a flex container."""
     parent = layout or ctx.layout
     tight = gap in {"none", "xs"}
@@ -56,11 +58,16 @@ def tabs(ctx: DrawContext, p: dict[str, Any]) -> None:
     items = _tab_items(p.get("items"))
     if not items:
         return
-    choices = tuple((str(i.get("value") or n), str(i.get("trigger") or i.get("value") or n), "") for n, i in enumerate(items))
+    choices = tuple(
+        (str(i.get("value") or n), str(i.get("trigger") or i.get("value") or n), "")
+        for n, i in enumerate(items)
+    )
     key = f"{ctx.key}:tab"
     current = ctx.answer.ui.get(key, choices[0][0])
     spec = fields.FieldSpec(key=f"{ctx.answer.id}|tabs|{ctx.key}", kind="ENUM", items=choices)
-    selected = engine.LocalState("tab", lambda: ctx.answer.ui.get(key, choices[0][0]), lambda v: ctx.answer.ui.__setitem__(key, v))
+    selected = engine.LocalState(
+        "tab", lambda: ctx.answer.ui.get(key, choices[0][0]), lambda v: ctx.answer.ui.__setitem__(key, v)
+    )
     col = ctx.layout.column()
     ctx.field(col, spec, selected, expand=True)
     box = col.box()
@@ -117,7 +124,9 @@ def carousel(ctx: DrawContext, p: dict[str, Any]) -> None:
     nav.alignment = "CENTER"
     common.ui_button(ctx, nav, "page", max(0, page - 1), "", "TRIA_LEFT", enabled=page > 0)
     nav.label(text=f"{page + 1} / {len(children)}")
-    common.ui_button(ctx, nav, "page", min(len(children) - 1, page + 1), "", "TRIA_RIGHT", enabled=page < len(children) - 1)
+    common.ui_button(
+        ctx, nav, "page", min(len(children) - 1, page + 1), "", "TRIA_RIGHT", enabled=page < len(children) - 1
+    )
 
 
 @component("Modal")

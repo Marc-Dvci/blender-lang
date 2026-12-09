@@ -20,9 +20,20 @@ JUSTIFY = {
     "evenly": "EXPAND",
 }
 GAP_FACTOR = {"none": 0.0, "xs": 0.0, "s": 0.25, "m": 0.5, "l": 1.0, "xl": 1.5, "2xl": 2.0}
-SIZE_SCALE = {"extra-small": 0.85, "xs": 0.85, "small": 1.0, "sm": 1.0, "medium": 1.2, "md": 1.2, "large": 1.5, "lg": 1.5}
+SIZE_SCALE = {
+    "extra-small": 0.85,
+    "xs": 0.85,
+    "small": 1.0,
+    "sm": 1.0,
+    "medium": 1.2,
+    "md": 1.2,
+    "large": 1.5,
+    "lg": 1.5,
+}
 
-HAS_LINE_SEPARATOR = "type" in {p.identifier for p in bpy.types.UILayout.bl_rna.functions["separator"].parameters}
+HAS_LINE_SEPARATOR = "type" in {
+    p.identifier for p in bpy.types.UILayout.bl_rna.functions["separator"].parameters
+}
 
 
 def bpy_context() -> bpy.types.Context:
@@ -64,12 +75,20 @@ def callback_button(
     op.callback_key = key
 
 
-def ui_button(ctx: DrawContext, layout: Any, name: str, value: Any, text: str, icon: str = "NONE", enabled: bool = True) -> None:
-    callback_button(ctx, layout, f"{name}={value}", lambda: ctx.set_ui_state(name, value), text, icon, enabled)
+def ui_button(
+    ctx: DrawContext, layout: Any, name: str, value: Any, text: str, icon: str = "NONE", enabled: bool = True
+) -> None:
+    callback_button(
+        ctx, layout, f"{name}={value}", lambda: ctx.set_ui_state(name, value), text, icon, enabled
+    )
 
 
-def state_button(ctx: DrawContext, layout: Any, state: engine.StateField, value: Any, text: str, icon: str = "NONE") -> None:
-    callback_button(ctx, layout, f"set:{state.name}={value!r}", lambda: state.set(value), text, icon, emboss=False)
+def state_button(
+    ctx: DrawContext, layout: Any, state: engine.StateField, value: Any, text: str, icon: str = "NONE"
+) -> None:
+    callback_button(
+        ctx, layout, f"set:{state.name}={value!r}", lambda: state.set(value), text, icon, emboss=False
+    )
 
 
 def items_of(value: Any, type_name: str) -> list[dict[str, Any]]:

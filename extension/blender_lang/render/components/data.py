@@ -95,4 +95,6 @@ def _list_item(ctx: DrawContext, p: dict[str, Any], index: int | None, variant: 
     if p.get("action") is not None:
         side = row.row()
         side.alignment = "RIGHT"
-        ctx.at(layout=side).button(side, str(p.get("actionLabel") or "Open"), p["action"], label_for_event=str(p.get("title") or ""))
+        ctx.at(layout=side).button(
+            side, str(p.get("actionLabel") or "Open"), p["action"], label_for_event=str(p.get("title") or "")
+        )

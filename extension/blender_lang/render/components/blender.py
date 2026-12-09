@@ -133,7 +133,9 @@ def scene_object(ctx: DrawContext, p: dict[str, Any]) -> None:
         return
     row = ctx.layout.row(align=True)
     icon = f"OUTLINER_OB_{obj.type}" if f"OUTLINER_OB_{obj.type}" in icons.blender_icons() else "OBJECT_DATA"
-    op = row.operator("blender_lang.select_object", text=obj.name, icon=icon, depress=obj.select_get(), emboss=False)
+    op = row.operator(
+        "blender_lang.select_object", text=obj.name, icon=icon, depress=obj.select_get(), emboss=False
+    )
     op.name = obj.name
     if p.get("detail"):
         sub = row.row()

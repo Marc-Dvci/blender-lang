@@ -19,7 +19,10 @@ def _series(p: dict[str, Any]) -> list[tuple[str, list[float]]]:
     out = []
     for item in p.get("series") or []:
         props = common.props(item)
-        values = [float(v) if isinstance(v, int | float) and not isinstance(v, bool) else 0.0 for v in props.get("values") or []]
+        values = [
+            float(v) if isinstance(v, int | float) and not isinstance(v, bool) else 0.0
+            for v in props.get("values") or []
+        ]
         out.append((str(props.get("category", "")), values))
     return out
 
@@ -51,7 +54,10 @@ def _axis(layout: Any, labels: list[Any], y_label: Any, x_label: Any, top: float
     if x_label or y_label:
         caption = layout.row()
         caption.active = False
-        caption.label(text=" · ".join(str(v) for v in (y_label, x_label) if v) + f"   (range {text.format_value(bottom)} to {text.format_value(top)})")
+        caption.label(
+            text=" · ".join(str(v) for v in (y_label, x_label) if v)
+            + f"   (range {text.format_value(bottom)} to {text.format_value(top)})"
+        )
 
 
 def _cartesian(ctx: DrawContext, p: dict[str, Any], kind: str) -> None:
@@ -61,7 +67,14 @@ def _cartesian(ctx: DrawContext, p: dict[str, Any], kind: str) -> None:
     if not series:
         return
     size = SIZE
-    key = (kind, variant, tuple(labels), tuple((n, tuple(v)) for n, v in series), size, charts.series_color(0))
+    key = (
+        kind,
+        variant,
+        tuple(labels),
+        tuple((n, tuple(v)) for n, v in series),
+        size,
+        charts.series_color(0),
+    )
     tiles = charts.icon_tiles(key, lambda: charts.cartesian(kind, labels, series, variant, size), size)
     col = ctx.layout.column(align=True)
     charts.draw_tiles(col, tiles, ctx.width)
@@ -195,7 +208,11 @@ def scatter_chart(ctx: DrawContext, p: dict[str, Any]) -> None:
         points = []
         for point in props.get("points") or []:
             pp = common.props(point) if isinstance(point, dict) and point.get("type") == "element" else point
-            if isinstance(pp, dict) and isinstance(pp.get("x"), int | float) and isinstance(pp.get("y"), int | float):
+            if (
+                isinstance(pp, dict)
+                and isinstance(pp.get("x"), int | float)
+                and isinstance(pp.get("y"), int | float)
+            ):
                 points.append((float(pp["x"]), float(pp["y"])))
         datasets.append((str(props.get("name", "")), points))
     if not datasets:
@@ -209,8 +226,10 @@ def scatter_chart(ctx: DrawContext, p: dict[str, Any]) -> None:
     info = col.row()
     info.active = False
     x_label, y_label = p.get("xLabel") or "x", p.get("yLabel") or "y"
-    info.label(text=f"{x_label} {text.format_value(min(xs))} to {text.format_value(max(xs))} · "
-               f"{y_label} {text.format_value(min(ys))} to {text.format_value(max(ys))}")
+    info.label(
+        text=f"{x_label} {text.format_value(min(xs))} to {text.format_value(max(xs))} · "
+        f"{y_label} {text.format_value(min(ys))} to {text.format_value(max(ys))}"
+    )
     _legend(ctx, col, [n for n, _ in datasets])
 
 
@@ -222,4 +241,3 @@ def chart_part(ctx: DrawContext, p: dict[str, Any]) -> None:
     if "x" in p:
         name, value = "point", f"({p.get('x')}, {p.get('y')})"
     ctx.label(f"{name}: {text.format_value(value)}" if name else text.format_value(value))
-

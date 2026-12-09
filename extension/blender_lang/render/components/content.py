@@ -35,7 +35,9 @@ def card(ctx: DrawContext, p: dict[str, Any]) -> None:
     else:
         container = ctx.layout.box() if p.get("variant") != "clear" else ctx.layout.column()
     layout = stack_layout(ctx, p.get("direction"), p.get("gap"), p.get("justify"), p.get("wrap"), container)
-    draw_spaced(ctx.at(layout=layout), layout, children, p.get("gap") if p.get("direction") != "row" else "none")
+    draw_spaced(
+        ctx.at(layout=layout), layout, children, p.get("gap") if p.get("direction") != "row" else "none"
+    )
 
 
 @component("CardHeader")

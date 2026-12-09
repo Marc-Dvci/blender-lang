@@ -53,7 +53,9 @@ def table(ctx: DrawContext, p: dict[str, Any]) -> None:
         for index, col in enumerate(cols):
             value = data[index][r] if r < len(data[index]) else None
             cell = grid.row()
-            if engine.is_element(value) or (isinstance(value, list) and any(engine.is_element(v) for v in value)):
+            if engine.is_element(value) or (
+                isinstance(value, list) and any(engine.is_element(v) for v in value)
+            ):
                 draw_value(ctx.at(layout=cell, key=f"{r}.{index}"), value)
                 continue
             if col.get("type") == "number" or isinstance(value, int | float) and not isinstance(value, bool):
@@ -64,7 +66,9 @@ def table(ctx: DrawContext, p: dict[str, Any]) -> None:
         nav.alignment = "CENTER"
         common.ui_button(ctx, nav, "page", max(0, page - 1), "", "TRIA_LEFT", enabled=page > 0)
         nav.label(text=f"{page + 1} / {pages}  ({rows} rows)")
-        common.ui_button(ctx, nav, "page", min(pages - 1, page + 1), "", "TRIA_RIGHT", enabled=page < pages - 1)
+        common.ui_button(
+            ctx, nav, "page", min(pages - 1, page + 1), "", "TRIA_RIGHT", enabled=page < pages - 1
+        )
 
 
 @component("Col")
@@ -83,7 +87,8 @@ def editable_table(ctx: DrawContext, p: dict[str, Any]) -> None:
     name = str(p.get("name") or "table")
     draft_key = f"{ctx.key}:draft"
     draft: list[dict[str, Any]] = ctx.answer.ui.setdefault(
-        draft_key, [{"id": str(r.get("id", i)), "values": list(r.get("values") or [])} for i, r in enumerate(rows)]
+        draft_key,
+        [{"id": str(r.get("id", i)), "values": list(r.get("values") or [])} for i, r in enumerate(rows)],
     )
     box = ctx.layout.box()
     grid = box.grid_flow(row_major=True, columns=max(1, len(columns)), even_columns=True, align=True)
@@ -92,8 +97,16 @@ def editable_table(ctx: DrawContext, p: dict[str, Any]) -> None:
     for row in draft:
         for index, c in enumerate(columns):
             kind = _KINDS.get(str(c.get("type")), "STRING")
-            options = tuple((str(o.get("value")), str(o.get("label", o.get("value"))), "") for o in c.get("options") or [] if isinstance(o, dict))
-            spec = fields.FieldSpec(key=f"{ctx.answer.id}|{ctx.key}|{row['id']}|{index}", kind=kind if options or kind != "ENUM" else "STRING", items=options)
+            options = tuple(
+                (str(o.get("value")), str(o.get("label", o.get("value"))), "")
+                for o in c.get("options") or []
+                if isinstance(o, dict)
+            )
+            spec = fields.FieldSpec(
+                key=f"{ctx.answer.id}|{ctx.key}|{row['id']}|{index}",
+                kind=kind if options or kind != "ENUM" else "STRING",
+                items=options,
+            )
             values = row["values"]
             while len(values) <= index:
                 values.append(None)

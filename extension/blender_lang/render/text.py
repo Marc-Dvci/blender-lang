@@ -41,7 +41,9 @@ def wrap(text: str, width_px: float) -> list[str]:
     return lines
 
 
-def label(layout: bpy.types.UILayout, text: str, width_px: float, icon: str = "NONE", dim: bool = False) -> None:
+def label(
+    layout: bpy.types.UILayout, text: str, width_px: float, icon: str = "NONE", dim: bool = False
+) -> None:
     """A wrapped label; the icon goes on the first line only."""
     col = layout.column(align=True)
     col.active = not dim

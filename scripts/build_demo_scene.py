@@ -2,6 +2,8 @@
 
 Run: blender -b --factory-startup -P scripts/build_demo_scene.py -- <output.blend>
 
+The shipped studio.blend is saved by Blender 5.2; on 4.2 to 4.5, run this script to make one.
+
 A ceramic mug on a table in a small studio (three area lights and a camera), a teapot-sized sculpt
 that holds most of the scene's faces, and a Cycles setup with more samples than it needs: the
 three example questions (a glaze, a slow render, a turntable) all have something real to act on.
@@ -20,9 +22,12 @@ def reset() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def principled(name: str, color: tuple[float, float, float], roughness: float, **inputs: float) -> bpy.types.Material:
+def principled(
+    name: str, color: tuple[float, float, float], roughness: float, **inputs: float
+) -> bpy.types.Material:
     material = bpy.data.materials.new(name)
-    material.use_nodes = True
+    if bpy.app.version < (5, 0, 0):
+        material.use_nodes = True
     node = next(n for n in material.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     node.inputs["Base Color"].default_value = (*color, 1.0)
     node.inputs["Roughness"].default_value = roughness
@@ -51,7 +56,9 @@ def mug() -> bpy.types.Object:
     bevel.segments = 3
     body.modifiers.new("Subdivision", "SUBSURF").levels = 1
 
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.024, minor_radius=0.006, location=(0.046, 0, 0.05), rotation=(math.pi / 2, 0, 0))
+    bpy.ops.mesh.primitive_torus_add(
+        major_radius=0.024, minor_radius=0.006, location=(0.046, 0, 0.05), rotation=(math.pi / 2, 0, 0)
+    )
     handle = bpy.context.active_object
     handle.name = "Mug Handle"
     handle.scale.x = 0.8
@@ -111,7 +118,8 @@ def lights_and_camera(target: bpy.types.Object) -> None:
 def world_and_render() -> None:
     scene = bpy.context.scene
     world = bpy.data.worlds.new("Studio")
-    world.use_nodes = True
+    if bpy.app.version < (5, 0, 0):
+        world.use_nodes = True
     world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.05, 0.05, 0.055, 1)
     scene.world = world
     scene.render.engine = "CYCLES"
@@ -121,16 +129,22 @@ def world_and_render() -> None:
     scene.frame_start, scene.frame_end = 1, 120
 
 
-def main() -> None:
-    out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "studio.blend"
+def build() -> None:
+    """Replace the open file with the studio scene (tests call this on any Blender version)."""
     reset()
     target = mug()
     table()
     sculpt()
     lights_and_camera(target)
     world_and_render()
+
+
+def main() -> None:
+    out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "studio.blend"
+    build()
     bpy.ops.wm.save_as_mainfile(filepath=out, compress=True)
     print(f"saved {out}")
 
 
-main()
+if __name__ == "__main__":
+    main()

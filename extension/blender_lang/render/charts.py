@@ -65,7 +65,16 @@ class Canvas:
         region[..., :3] = region[..., :3] * (1 - a) + rgb * a
         region[..., 3:] = region[..., 3:] * (1 - a) + a
 
-    def line(self, x0: float, y0: float, x1: float, y1: float, color: Sequence[float], width: float, alpha: float = 1.0) -> None:
+    def line(
+        self,
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        color: Sequence[float],
+        width: float,
+        alpha: float = 1.0,
+    ) -> None:
         s = SUPERSAMPLE
         x0, y0, x1, y1, r = x0 * s, y0 * s, x1 * s, y1 * s, width * s / 2
         xa, xb = int(max(0, min(x0, x1) - r - 1)), int(min(self.w, max(x0, x1) + r + 2))
@@ -83,7 +92,9 @@ class Canvas:
     def disk(self, x: float, y: float, radius: float, color: Sequence[float], alpha: float = 1.0) -> None:
         self.line(x, y, x, y, color, radius * 2, alpha)
 
-    def rect(self, x0: float, y0: float, x1: float, y1: float, color: Sequence[float], alpha: float = 1.0) -> None:
+    def rect(
+        self, x0: float, y0: float, x1: float, y1: float, color: Sequence[float], alpha: float = 1.0
+    ) -> None:
         s = SUPERSAMPLE
         xa, xb = sorted((int(round(x0 * s)), int(round(x1 * s))))
         ya, yb = sorted((int(round(y0 * s)), int(round(y1 * s))))
@@ -92,7 +103,9 @@ class Canvas:
             sl = (slice(ya, yb), slice(xa, xb))
             self._blend(np.ones((yb - ya, xb - xa), dtype=np.float32), color, alpha, sl)
 
-    def fill_under(self, xs: Sequence[float], ys: Sequence[float], base: float, color: Sequence[float], alpha: float) -> None:
+    def fill_under(
+        self, xs: Sequence[float], ys: Sequence[float], base: float, color: Sequence[float], alpha: float
+    ) -> None:
         s = SUPERSAMPLE
         col = self._xs[0] / s
         top = np.interp(col, np.asarray(xs, dtype=np.float32), np.asarray(ys, dtype=np.float32))
@@ -101,7 +114,9 @@ class Canvas:
         mask = ((rows >= top[None, :]) & (rows <= base) & inside[None, :]).astype(np.float32)
         self._blend(mask, color, alpha, (slice(0, self.h), slice(0, self.w)))
 
-    def wedge(self, cx: float, cy: float, r_out: float, r_in: float, a0: float, a1: float, color: Sequence[float]) -> None:
+    def wedge(
+        self, cx: float, cy: float, r_out: float, r_in: float, a0: float, a1: float, color: Sequence[float]
+    ) -> None:
         s = SUPERSAMPLE
         dx, dy = self._xs / s - cx, self._ys / s - cy
         dist = np.hypot(dx, dy)
@@ -137,7 +152,9 @@ def _frame(canvas: Canvas, w: int, h: int, pad: int) -> None:
         canvas.line(pad, y, w - pad, y, GRID, 1.0, 0.08)
 
 
-def cartesian(kind: str, labels: list[Any], series: list[tuple[str, list[float]]], variant: str, size: tuple[int, int]) -> np.ndarray:
+def cartesian(
+    kind: str, labels: list[Any], series: list[tuple[str, list[float]]], variant: str, size: tuple[int, int]
+) -> np.ndarray:
     """Line, area or column chart."""
     w, h = size
     pad = 10
@@ -196,7 +213,9 @@ def cartesian(kind: str, labels: list[Any], series: list[tuple[str, list[float]]
         for i in range(len(xs) - 1):
             canvas.line(xs[i], ys[i], xs[i + 1], ys[i + 1], color, 2.2)
         if len(values) <= 24 and variant != "step":
-            for x, y in zip([pad + step * i for i in range(len(values))], [y_of(v) for v in values], strict=False):
+            for x, y in zip(
+                [pad + step * i for i in range(len(values))], [y_of(v) for v in values], strict=False
+            ):
                 canvas.disk(x, y, 2.6, color)
     return canvas.pixels()
 
@@ -255,13 +274,25 @@ def radar(labels: list[Any], series: list[tuple[str, list[float]]], size: tuple[
     for ring in (0.25, 0.5, 0.75, 1.0):
         for i in range(n):
             a, b = angles[i], angles[(i + 1) % n]
-            canvas.line(cx + r * ring * math.sin(a), cy - r * ring * math.cos(a),
-                        cx + r * ring * math.sin(b), cy - r * ring * math.cos(b), GRID, 1.0, 0.1)
+            canvas.line(
+                cx + r * ring * math.sin(a),
+                cy - r * ring * math.cos(a),
+                cx + r * ring * math.sin(b),
+                cy - r * ring * math.cos(b),
+                GRID,
+                1.0,
+                0.1,
+            )
     for a in angles:
         canvas.line(cx, cy, cx + r * math.sin(a), cy - r * math.cos(a), GRID, 1.0, 0.1)
     for j, (_, values) in enumerate(series):
-        pts = [(cx + r * (values[i] / top if i < len(values) else 0) * math.sin(a),
-                cy - r * (values[i] / top if i < len(values) else 0) * math.cos(a)) for i, a in enumerate(angles)]
+        pts = [
+            (
+                cx + r * (values[i] / top if i < len(values) else 0) * math.sin(a),
+                cy - r * (values[i] / top if i < len(values) else 0) * math.cos(a),
+            )
+            for i, a in enumerate(angles)
+        ]
         for i in range(n):
             (xa, ya), (xb, yb) = pts[i], pts[(i + 1) % n]
             canvas.line(xa, ya, xb, yb, series_color(j), 2.0)

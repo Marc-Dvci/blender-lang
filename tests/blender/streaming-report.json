@@ -1,7 +1,7 @@
 {
  "frames": 377,
  "characters": 8653,
- "median_ms": 2.98,
- "p95_ms": 5.87,
- "blender": "5.2.1 LTS"
+ "median_ms": 3.18,
+ "p95_ms": 10.29,
+ "blender": "4.2.23 LTS"
 }

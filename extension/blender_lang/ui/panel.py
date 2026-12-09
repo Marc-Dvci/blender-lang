@@ -44,13 +44,23 @@ def _details(layout: bpy.types.UILayout, answer: Answer) -> None:
         for error in errors[:6]:
             line = col.row()
             line.alert = True
-            line.label(text=f"{error.get('code')}: {error.get('statementId') or ''} {error.get('message') or ''}"[:120], icon="ERROR")
+            line.label(
+                text=f"{error.get('code')}: {error.get('statementId') or ''} {error.get('message') or ''}"[
+                    :120
+                ],
+                icon="ERROR",
+            )
+
+
+HEADER_CHARS = 48
 
 
 def draw_answer(layout: bpy.types.UILayout, answer: Answer, width: float, show_details: bool) -> None:
-    question = layout.row()
-    question.active = False
-    text.label(question, answer.prompt, width, icon="USER")
+    if len(answer.prompt) > HEADER_CHARS:
+        # The panel header shows the question; repeat it in full only when the header cut it.
+        question = layout.row()
+        question.active = False
+        text.label(question, answer.prompt, width, icon="USER")
     body = layout.column()
     root = engine.root(answer.tree)
     if root is not None:
@@ -92,7 +102,10 @@ class BLENDERLANG_PT_main(bpy.types.Panel):
         for index, answer in enumerate(SESSION.answers):
             last = index == len(SESSION.answers) - 1
             header, body = layout.panel(f"blang_answer_{answer.id}", default_closed=not last)
-            header.label(text=answer.prompt[:48] + ("…" if len(answer.prompt) > 48 else ""))
+            header.label(
+                text=answer.prompt[:HEADER_CHARS] + ("…" if len(answer.prompt) > HEADER_CHARS else ""),
+                icon="USER",
+            )
             if body is not None:
                 draw_answer(body, answer, width, prefs.show_source)
         layout.separator()
@@ -100,15 +113,22 @@ class BLENDERLANG_PT_main(bpy.types.Panel):
 
     def _welcome(self, layout: bpy.types.UILayout, width: float) -> None:
         col = layout.column()
-        text.label(col, "Ask about your scene. Answers arrive as Blender panels you can use: sliders bound to your "
-                   "materials, tables of your objects, buttons that change the scene.", width, dim=True)
+        text.label(
+            col,
+            "Ask about your scene. Answers arrive as Blender panels you can use: sliders bound to your "
+            "materials, tables of your objects, buttons that change the scene.",
+            width,
+            dim=True,
+        )
         col.separator()
         for prompt, icon in EXAMPLE_PROMPTS:
             op = col.operator("blender_lang.send", text=prompt, icon=icon)
             op.prompt = prompt
         if replay.examples():
             col.separator()
-            col.operator_menu_enum("blender_lang.replay", "recording", text="Replay a recorded answer", icon="PLAY")
+            col.operator_menu_enum(
+                "blender_lang.replay", "recording", text="Replay a recorded answer", icon="PLAY"
+            )
 
     def _composer(self, layout: bpy.types.UILayout, context: bpy.types.Context) -> None:
         wm = context.window_manager
@@ -131,7 +151,9 @@ class BLENDERLANG_PT_main(bpy.types.Panel):
             hint.label(text="Edits the last answer in place", icon="INFO")
 
 
-_HAS_PLACEHOLDER = "placeholder" in {p.identifier for p in bpy.types.UILayout.bl_rna.functions["prop"].parameters}
+_HAS_PLACEHOLDER = "placeholder" in {
+    p.identifier for p in bpy.types.UILayout.bl_rna.functions["prop"].parameters
+}
 
 
 def _send_on_enter(wm: Any, context: bpy.types.Context) -> None:

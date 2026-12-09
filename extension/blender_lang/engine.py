@@ -7,10 +7,8 @@ Everything Blender-specific stays outside this file, and everything about the la
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Callable
 from functools import cache
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from openui_lang.functions import define_action
@@ -26,11 +24,10 @@ from openui_lang.utils.validation import validate as validate_value
 
 from . import loop
 from .library import blender as blender_group
-from .library import load_data, library_spec
+from .library import library_spec, load_data
 
 if TYPE_CHECKING:
     from .session import Answer
-
 
 
 # ─── library ────────────────────────────────────────────────────────────────
@@ -60,12 +57,20 @@ def library() -> Library:
             if f"{key}: $binding<" in info["signature"] or f"{key}?: $binding<" in info["signature"]:
                 mark_reactive(prop)
             props[key] = prop
-        components.append(define_component(name=name, description=info["description"], props=object_(props), component=None))
+        components.append(
+            define_component(name=name, description=info["description"], props=object_(props), component=None)
+        )
     actions = [
-        define_action(name=name, description=a["description"], params=object_({k: any_() for k in a["params"]["properties"]}))
+        define_action(
+            name=name,
+            description=a["description"],
+            params=object_({k: any_() for k in a["params"]["properties"]}),
+        )
         for name, a in blender_group.ACTIONS.items()
     ]
-    return _SpecLibrary(LibraryDefinition(components=components, actions=actions, root=spec["root"]), spec["schema"])
+    return _SpecLibrary(
+        LibraryDefinition(components=components, actions=actions, root=spec["root"]), spec["schema"]
+    )
 
 
 @cache
@@ -121,7 +126,9 @@ class Runtime:
         self._unsubscribe: Callable[[], None] | None = None
 
     def update(self, program: str, streaming: bool) -> tuple[Any, Any]:
-        inputs = HeadlessInputs(response=program, is_streaming=streaming, library=library(), tool_provider=self.tools)
+        inputs = HeadlessInputs(
+            response=program, is_streaming=streaming, library=library(), tool_provider=self.tools
+        )
         tree = self.driver.update(inputs)
         if self._unsubscribe is None:
             # Store and query changes (a field edit, an @Set, a query result) mean a new frame.
@@ -219,7 +226,9 @@ def problems(answer: Answer) -> list[dict[str, Any]]:
         if is_element(value):
             message = check(value)
             if message:
-                found.append({"code": "blender-binding", "statementId": value.get("statementId"), "message": message})
+                found.append(
+                    {"code": "blender-binding", "statementId": value.get("statementId"), "message": message}
+                )
             for prop in (value.get("props") or {}).values():
                 walk(prop)
         elif isinstance(value, list | tuple):
@@ -236,8 +245,16 @@ def problems(answer: Answer) -> list[dict[str, Any]]:
 class StateField:
     """A form field or a ``$binding``, read fresh on every access (Blender reads right after a write)."""
 
-    def __init__(self, answer: Answer, form: str | None, name: str, binding: Any, component_type: str | None = None):
-        self.answer, self.form, self.name, self.binding, self.component_type = answer, form, name, binding, component_type
+    def __init__(
+        self, answer: Answer, form: str | None, name: str, binding: Any, component_type: str | None = None
+    ):
+        self.answer, self.form, self.name, self.binding, self.component_type = (
+            answer,
+            form,
+            name,
+            binding,
+            component_type,
+        )
 
     def _resolve(self) -> Any:
         view = self.answer.view
@@ -279,7 +296,9 @@ class LocalState:
         self._set(value)
 
 
-def state_field(answer: Answer, form: str | None, name: str, binding: Any, component_type: str | None = None) -> StateField:
+def state_field(
+    answer: Answer, form: str | None, name: str, binding: Any, component_type: str | None = None
+) -> StateField:
     return StateField(answer, form, name, binding, component_type)
 
 

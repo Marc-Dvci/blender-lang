@@ -260,6 +260,20 @@ class ExtensionTest(unittest.TestCase):
         self.assertEqual(sorted(found), ["a", "c", "d"])  # b resolves to objects['Key'].data.energy
         self.assertIn("use_denoise", found["a"])
 
+    def test_problems_catch_tools_and_properties_the_scene_does_not_have(self) -> None:
+        answer = self.answer(
+            'root = Stack([t, b, ok])\nt = Table([Col("Object", q.rows.name)])\n'
+            'q = Query("scene_stats", {}, {rows: []})\n'
+            "m = Mutation(\"set_property\", {path: \"objects['Clay Sculpt'].modifiers['Detail'].levels_viewport\", "
+            "value: 1})\n"
+            'b = Button("Fix", Action([@Run(m)]))\nheavy = Query("heaviest_objects", {limit: 3}, {rows: []})\n'
+            'ok = Table([Col("Object", heavy.rows.name)])'
+        )
+        found = {p["statementId"]: p["message"] for p in self.engine.problems(answer)}
+        self.assertEqual(sorted(found), ["m", "q"])  # heavy names a real tool
+        self.assertIn("heaviest_objects", found["q"])  # the message lists the tools that exist
+        self.assertIn("levels_viewport", found["m"])
+
     # ─── replay ────────────────────────────────────────────────────────────
 
     def test_recorded_answer_replays_with_its_chunks(self) -> None:

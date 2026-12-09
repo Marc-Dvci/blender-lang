@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from openui_lang.functions import define_action
 from openui_lang.library import Library, LibraryDefinition, define_component
 from openui_lang.parser.merge import merge_statements
+from openui_lang.parser.parser import Parser, create_parser
 from openui_lang.parser.prompt import generate_system_prompt
 from openui_lang.runtime.renderer.headless import HeadlessInputs, create_headless_renderer
 from openui_lang.runtime.renderer.types import RendererCallbacks
@@ -200,10 +201,15 @@ def problems(answer: Answer) -> list[dict[str, Any]]:
     from .scene import paths
 
     runtime = getattr(answer, "_runtime", None)
-    found = [
-        {"code": e.get("code"), "statementId": e.get("statementId"), "message": e.get("message", "")}
-        for e in (errors(runtime) if runtime is not None else [])
-    ]
+    # The parser's errors come from the final text itself; the runtime's arrive through a callback
+    # that can fire after the stream has ended, so both are read and duplicates dropped.
+    reported = [*_parser().parse(answer.program)["meta"]["errors"]]
+    reported += errors(runtime) if runtime is not None else []
+    found: list[dict[str, Any]] = []
+    for e in reported:
+        entry = {"code": e.get("code"), "statementId": e.get("statementId"), "message": e.get("message", "")}
+        if entry not in found:
+            found.append(entry)
 
     def check(node: dict[str, Any]) -> str | None:
         props = node.get("props") or {}
@@ -236,6 +242,51 @@ def problems(answer: Answer) -> list[dict[str, Any]]:
                 walk(item)
 
     walk(root(answer.tree))
+    found.extend(tool_problems(answer.program))
+    return found
+
+
+@cache
+def _parser() -> Parser:
+    spec = library_spec()
+    return create_parser(spec["schema"], spec["root"])
+
+
+def tool_problems(program: str) -> list[dict[str, Any]]:
+    """Queries and mutations that name a tool the scene does not have, or a property it cannot set.
+
+    A misnamed tool fails only when its query runs or its button is pressed; checked here, it goes
+    back to the model with the rest of the answer's problems before anyone presses anything.
+    """
+    from .scene import paths, tools
+
+    known = tools.provider()
+    parsed = _parser().parse(program)
+    found = []
+    for kind, statements in (
+        ("query", parsed["queryStatements"]),
+        ("mutation", parsed["mutationStatements"]),
+    ):
+        for statement in statements:
+            tool = statement.get("toolAST") or {}
+            if tool.get("k") != "Str":
+                continue
+            name = tool.get("v")
+            message = None
+            if name not in known:
+                message = f"{kind} tool {name!r} does not exist; the tools are {', '.join(sorted(known))}"
+            elif name == "set_property":
+                args = dict((statement.get("argsAST") or {}).get("entries") or [])
+                path = args.get("path") or {}
+                if path.get("k") == "Str":
+                    try:
+                        paths.resolve(path["v"])
+                    except paths.PathError as error:
+                        message = f"set_property path {path['v']!r}: {error}"
+            if message:
+                found.append(
+                    {"code": "blender-tool", "statementId": statement["statementId"], "message": message}
+                )
     return found
 
 

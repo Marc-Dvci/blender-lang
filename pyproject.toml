@@ -59,4 +59,7 @@ markers = [
 ]
 
 [tool.codespell]
-skip = "*.png,*.jpg,*.gif,*.svg,*.lock,package-lock.json,.git,.venv,node_modules,tests/fixtures,reference"
+# Recorded answers and reference prompts are kept exactly as produced; "re-declare" is upstream's prompt wording.
+skip = "*.png,*.jpg,*.gif,*.svg,*.lock,*.blend,package-lock.json,.git,.venv,node_modules,*fixtures*,*core?data*,*blender_lang?examples*,*blender_lang?data*,*corpus.json,*.mypy_cache*,*.ruff_cache*"
+ignore-words-list = "ser"
+ignore-regex = "re-declare"

@@ -1,0 +1,21 @@
+%% Rendered to docs/architecture.png with scripts/render_diagram.py
+flowchart TB
+    subgraph model["Model service"]
+        llm["Any OpenAI-compatible model:<br/>OpenUI Gateway, Ollama, your own.<br/>It answers in OpenUI Lang, streamed"]
+    end
+    subgraph blender["Blender 4.2 LTS to 5.2"]
+        direction TB
+        thread["llm.py: worker thread reads the stream<br/>(standard library only)"]
+        loop["loop.py: asyncio loop stepped by bpy.app.timers"]
+        subgraph core["openui_lang"]
+            parse["Python port of @openuidev/lang-core 1.3:<br/>streaming parser, evaluator, state store,<br/>queries, actions, edit merge"]
+        end
+        engine["engine.py: the one adapter between OpenUI and Blender"]
+        draw["render/: 88 components drawn with UILayout<br/>on every redraw (immediate mode)"]
+        scene["scene/: tools for Query and Mutation,<br/>property paths through Blender's RNA resolver"]
+        check["Self-repair: parse errors, unknown tools,<br/>unresolvable paths go back in edit mode"]
+    end
+    llm --> thread --> loop --> parse --> engine --> draw
+    engine --> scene
+    engine --> check --> llm
+    draw -- "sliders, fields, buttons" --> scene

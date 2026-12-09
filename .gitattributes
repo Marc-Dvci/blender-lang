@@ -3,3 +3,6 @@
 *.png binary
 *.whl binary
 *.zip binary
+tests/fixtures/** linguist-vendored
+tests/differential/corpus.json linguist-generated
+extension/blender_lang/data/** linguist-generated

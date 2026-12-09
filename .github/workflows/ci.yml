@@ -39,6 +39,8 @@ jobs:
         run: mypy
       - name: Spelling
         run: codespell
+      - name: Local links and anchors in Markdown
+        run: python scripts/check_links.py
       - name: Tests (conformance, unit, differential against @openuidev/lang-core)
         run: pytest -q
       - name: Summary

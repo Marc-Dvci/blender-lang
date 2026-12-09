@@ -36,7 +36,7 @@ const cases = {
 
 fs.mkdirSync(outDir, { recursive: true });
 for (const [name, options] of Object.entries(cases)) {
-  const prompt = generateSystemPrompt({ library, ...options });
+  const prompt = generateSystemPrompt({ library, promptOptions: options });
   fs.writeFileSync(path.join(outDir, `${name}.options.json`), JSON.stringify(options, null, 2) + "\n");
   fs.writeFileSync(path.join(outDir, `${name}.txt`), prompt);
 }

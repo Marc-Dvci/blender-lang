@@ -7,6 +7,8 @@ Everything Blender-specific stays outside this file, and everything about the la
 from __future__ import annotations
 
 import asyncio
+import json
+import re
 from collections.abc import Callable
 from functools import cache
 from typing import TYPE_CHECKING, Any
@@ -243,6 +245,7 @@ def problems(answer: Answer) -> list[dict[str, Any]]:
 
     walk(root(answer.tree))
     found.extend(tool_problems(answer.program))
+    found.extend(state_problems(answer.program))
     return found
 
 
@@ -287,6 +290,33 @@ def tool_problems(program: str) -> list[dict[str, Any]]:
                 found.append(
                     {"code": "blender-tool", "statementId": statement["statementId"], "message": message}
                 )
+    return found
+
+
+_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+_INDEXED = re.compile(r"(\$[A-Za-z_]\w*)\s*\[")
+
+
+def state_problems(program: str) -> list[dict[str, Any]]:
+    """State read as a list (``$frames[0]``) but declared as one value (``$frames = 120``).
+
+    A slider, a check-box group or a multi-select stores a list, so ``$frames[0]`` reads the slider
+    once it has moved; before that it reads ``120[0]``, which is null, and a label shows "null".
+    """
+    declared = _parser().parse(program)["stateDeclarations"]
+    found = []
+    for name in dict.fromkeys(_INDEXED.findall(_STRING.sub('""', program))):
+        value = declared.get(name)
+        if isinstance(value, bool | int | float | str):
+            shown = json.dumps(value)
+            found.append(
+                {
+                    "code": "state-shape",
+                    "statementId": name,
+                    "message": f"{name} is read as a list ({name}[0]) but declared as {shown}; "
+                    f"a slider stores a list, so declare it as [{shown}]",
+                }
+            )
     return found
 
 

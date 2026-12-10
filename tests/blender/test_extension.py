@@ -288,6 +288,33 @@ class ExtensionTest(unittest.TestCase):
         self.assertIn("heaviest_objects", found["q"])  # the message lists the tools that exist
         self.assertIn("levels_viewport", found["m"])
 
+    def test_problems_catch_state_read_as_a_list_but_declared_as_one_value(self) -> None:
+        # A slider stores a list: "$frames[0]" of "$frames = 120" is null until the slider first moves.
+        answer = self.answer(
+            'root = Stack([s, t])\n$frames = 120\n$lens = [50]\n'
+            's = Slider("frames", "discrete", 24, 360, 12, [120], null, null, $frames)\n'
+            't = TextContent("Over " + $frames[0] + " frames, lens " + $lens[0] + ", not \\"$x[0]\\"")'
+        )
+        found = {p["statementId"]: p["message"] for p in self.engine.problems(answer)}
+        self.assertEqual(sorted(found), ["$frames"])  # $lens is a list; text inside a string is not code
+        self.assertIn("[120]", found["$frames"])
+
+    def test_the_recorded_answers_have_no_problem_left_to_repair(self) -> None:
+        replay = module("replay")
+        for path in sorted((Path(replay.__file__).parent / "examples").glob("*.json")):
+            recording = json.loads(path.read_text(encoding="utf-8"))
+            program = "".join(chunk[1] for chunk in recording["chunks"])
+            for repair in recording.get("repairs") or []:
+                patch = "".join(chunk[1] for chunk in repair["chunks"])
+                program = self.engine.merge(program, patch)
+            answer = self.answer(program)
+            self.settle(answer)
+            with self.subTest(recording=path.name):
+                self.assertEqual(
+                    [p for p in self.engine.problems(answer) if p["code"] in {"state-shape", "blender-tool"}],
+                    [],
+                )
+
     # ─── model service ─────────────────────────────────────────────────────
 
     def keep_preferences(self) -> Any:

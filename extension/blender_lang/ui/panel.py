@@ -30,10 +30,13 @@ def _details(layout: bpy.types.UILayout, answer: Answer) -> None:
     errors = answer.errors()
     if errors and not answer.streaming:
         parts.append(f"{len(errors)} error{'s' if len(errors) > 1 else ''}")
-    sent = sum(len(r["problems"]) for r in answer.repairs)
-    if sent:
-        left = len(answer.repairs[-1].get("left") or [])
-        parts.append(f"{sent - left} fixed in edit mode" + (f", {left} left" if left else ""))
+    if answer.repairs:
+        # A problem counts as fixed only when the check after the repair no longer finds that same problem.
+        key = lambda p: (p.get("code"), p.get("statementId"), p.get("message"))  # noqa: E731
+        sent = {key(p) for r in answer.repairs for p in r["problems"]}
+        left = {key(p) for p in answer.repairs[-1].get("left") or []}
+        fixed = len(sent - left)
+        parts.append(f"{fixed} fixed in edit mode" + (f", {len(left)} left" if left else ""))
     row.label(text=" · ".join(parts), icon="INFO")
     op = row.operator("blender_lang.view_source", text="", icon="TEXT", emboss=False)
     op.answer_id = answer.id

@@ -13,15 +13,15 @@
 Viewport's sidebar as native Blender panels whose sliders, fields and buttons act on the open scene.**
 
 [Run it](#run-it) · [For judges](#for-judges) · [How it works](#how-it-works) · [Evidence](#evidence) ·
-[Components](#every-component-native) · [Safety](#what-an-answer-can-and-cannot-do)
+[Components](#every-component-drawn-in-blender) · [Safety](#what-an-answer-can-and-cannot-do)
 
 | | |
 |---|---|
 | Track | Renderer (Firestarter): a stack with no OpenUI renderer until now |
 | Built with | OpenUI Lang 1.1, a Python port of `@openuidev/lang-core` 1.3.0, Blender's Python API (`bpy`) |
 | Spec coverage | 59/59 program and 12/12 interaction conformance cases; all 82 components of OpenUI's default library, plus 6 Blender ones |
-| Streaming | the whole answer re-parsed, evaluated and drawn after every chunk: median 3.39 ms on Blender 5.2.1, 3.99 ms on 4.2.23 LTS |
-| Runs on | Blender 4.2 LTS and later, tested on 4.2.23 LTS and 5.2.1 (Windows, and Linux in CI); pure Python, nothing to install beyond Blender |
+| Streaming | after every chunk: the pending statement re-parsed, the whole answer evaluated and its panel built: median 3.52 ms on Blender 5.2.1 LTS, 3.26 ms on 4.2.23 LTS |
+| Runs on | Blender 4.2 LTS and later; in-Blender tests on 4.2.23 LTS and 5.2.1 LTS, in CI on Linux and in local runs on Windows; pure Python, nothing to install beyond Blender |
 
 > [!TIP]
 > No key needed to try it: install the extension, open the sidebar's **OpenUI** tab and pick **Replay a recorded
@@ -32,8 +32,8 @@ Viewport's sidebar as native Blender panels whose sliders, fields and buttons ac
 | Criterion | Where to look |
 |---|---|
 | **Spec coverage** | [`src/openui_lang`](src/openui_lang): the language core, ported module by module, passes the official fixtures unchanged ([`test_conformance.py`](tests/core/test_conformance.py), [`test_conformance_interactions.py`](tests/core/test_conformance_interactions.py)) and matches the TypeScript reference after every chunk on 978 cases ([`tests/differential`](tests/differential/test_reference_parity.py)). All 88 components draw in Blender's own UI: [`render/components`](extension/blender_lang/render/components), checked by [`test_every_library_component_has_a_native_draw_function`](tests/blender/test_extension.py#L102) |
-| **Streaming quality** | Immediate mode on both sides: [`render/draw.py`](extension/blender_lang/render/draw.py) draws the latest partial tree on every redraw, so no widget tree is diffed and no widget goes stale. The network runs on a thread ([`llm.py`](extension/blender_lang/llm.py#L104)), OpenUI's async runtime on an asyncio loop stepped from `bpy.app.timers` ([`loop.py`](extension/blender_lang/loop.py#L55-L79)). Fields, sliders and scene properties work while the answer streams, and what the user sets survives every re-parse ([`render/fields.py`](extension/blender_lang/render/fields.py#L150), [`test_a_field_works_while_the_answer_streams_and_keeps_its_value`](tests/blender/test_extension.py#L219)); buttons wait for the whole answer, since an action plan can name statements still to come |
-| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), talks to the language core and imports nothing from `bpy`; what only Blender can check about an answer is in [`checks.py`](extension/blender_lang/checks.py). The core is type-checked by mypy in strict mode ([`pyproject.toml`](pyproject.toml)), everything is linted and formatted with ruff, and CI runs 378 tests (376 core and conformance, 2 differential) and 25 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
+| **Streaming quality** | Immediate mode on both sides: the streaming parser keeps completed statements and re-parses only the one still arriving, and [`render/draw.py`](extension/blender_lang/render/draw.py) builds the panel from the latest tree on every redraw Blender makes, so no widget tree is diffed and no widget goes stale. The network runs on a thread ([`llm.py`](extension/blender_lang/llm.py#L104)), OpenUI's async runtime on an asyncio loop stepped from `bpy.app.timers` ([`loop.py`](extension/blender_lang/loop.py#L55-L79)). Fields, sliders and scene properties work while the answer streams, and what the user sets survives every re-parse ([`render/fields.py`](extension/blender_lang/render/fields.py#L150), [`test_a_field_works_while_the_answer_streams_and_keeps_its_value`](tests/blender/test_extension.py#L219)); buttons that run an action plan wait for the whole answer, since a plan can name statements still to come |
+| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), talks to the language core and imports nothing from `bpy`; what only Blender can check about an answer is in [`checks.py`](extension/blender_lang/checks.py). The core is type-checked by mypy in strict mode ([`pyproject.toml`](pyproject.toml)), everything is linted and formatted with ruff, and CI runs 378 tests (376 core and conformance, 2 differential) and 27 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
 
 ## See it work
 
@@ -73,7 +73,8 @@ of the same calls.
    the scene does not have, and state read as a list (`$frames[0]`) but declared as one value (`$frames = 120`),
    which a slider shows as "null" until it first moves. If there are any, the session asks the model for only the broken statements in OpenUI's
    edit mode and merges them into the answer in place ([`session.py`](extension/blender_lang/session.py)). A fresh check
-   after the repair decides what the panel reports: "4 fixed in edit mode", or what is left.
+   after the repair decides what the panel reports: each problem it no longer finds counts as fixed, and any it
+   still finds is reported as left.
 
 ### How OpenUI is used
 
@@ -86,7 +87,7 @@ of the same calls.
 | `@ToAssistant`, `@OpenUrl`, library actions | [`session.on_action`](extension/blender_lang/session.py) |
 | Edit mode and `mergeStatements` | self-repair and refinements ([`engine.merge`](extension/blender_lang/engine.py)) |
 
-## Every component, native
+## Every component, drawn in Blender
 
 <img src="docs/gallery.png" width="860" alt="Eight sidebar captures from Blender: tabs, steps and a carousel; markdown, callouts, a code block and images; tables; bar, line, area and radar charts; a form with inputs, a slider, checkboxes, radio buttons and chips; tags and lists; card blocks with metrics; and the Blender group with a material preview, a colour wheel and material inputs.">
 
@@ -98,7 +99,7 @@ of the same calls.
 | Charts (13) | Bar, Line, Area, Radar, Pie, Scatter, Radial… | horizontal bars and radial charts as native progress widgets; the rest drawn as images with numpy in the theme's palette, legends native |
 | Forms (19) | Form, Input, Select, DatePicker, Slider, CheckBoxGroup, RadioGroup, Chips… | `PropertyGroup` properties bound to OpenUI state, validation on submit |
 | Buttons (3), Data (6), Cards (17) | Button, IconButton, TagBlock, EntityList, Snippet, Overview, Composite cards… | operators carrying the action plan, icons mapped to Blender's icon set |
-| **Blender (6)** | Prop, ColorWheel, MaterialPreview, MaterialInputs, SceneObject, OperatorButton | the real property, Blender's material preview, an allowlist of 19 operators |
+| **Blender (6)** | Prop, ColorWheel, MaterialPreview, MaterialInputs, SceneObject, OperatorButton | the real property, Blender's material preview, an allowlist of 24 operators |
 
 Blender's widget set has no date picker, switch or floating dialog: `DatePicker` is a text field checked as
 YYYY-MM-DD, `SwitchGroup` draws as check boxes, and `Modal` as a box in the panel. The full program is
@@ -118,19 +119,19 @@ YYYY-MM-DD, `SwitchGroup` draws as check boxes, and `Modal` as a box in the pane
   ([`render/components/blender.py`](extension/blender_lang/render/components/blender.py)).
 - **Scene changes are undo steps.** Buttons run inside an operator with `UNDO`, each scene tool pushes its own step,
   and an allowed Blender operator keeps its own undo behaviour.
-- **Nothing an answer asks for is dropped in silence.** An action the panel does not run is named in the panel.
-- **Nothing is sent without a key.** With no key set, a question shows where to add one instead of calling the
-  service ([`test_asking_without_a_key_says_what_to_do_and_sends_nothing`](tests/blender/test_extension.py#L381)).
+- **No action is dropped in silence.** An action the panel does not run is named in the panel.
+- **Nothing goes to a hosted model service without a key.** With no key set, a question shows where to add one
+  instead of calling the service (a model on this machine, such as Ollama, needs none) ([`test_asking_without_a_key_says_what_to_do_and_sends_nothing`](tests/blender/test_extension.py#L381)).
 
 ## Evidence
 
 | Measure | Result | Reproduce |
 |---|---|---|
-| Official conformance fixtures, copied unchanged from `spec/fixtures/1.0` of thesysdev/openui (commit `ac5a1fb`, 9 Dec 2026) | 59/59 program cases (58 with an expected result, 1 validation case), 12/12 interaction cases; the language itself is spec 1.1 | `pytest tests/core/test_conformance.py tests/core/test_conformance_interactions.py` |
+| Official conformance fixtures: `spec/fixtures/1.0` of thesysdev/openui at commit `ac5a1fb` (9 Dec 2026), byte-identical to upstream with its numbering gaps; the language spec (version 1.1) names this suite as the one a client passes | 59/59 program cases (58 with an expected result, 1 validation case), 12/12 interaction cases (the 12 `interactions.json` files) | `pytest tests/core/test_conformance.py tests/core/test_conformance_interactions.py` |
 | lang-core's own tests, ported | 376 tests in `tests/core` pass: the conformance cases, 7/7 prompt-parity files and every lang-core unit test in scope | `pytest tests/core` |
 | Differential test against `@openuidev/lang-core` (Node) | 163 programs from the fixtures, docs and spec, each run whole, streamed in random chunks, and cut off mid-statement: 978 cases; 6,536 frames compared after every chunk; 0 mismatches, with both the fixture library and the default library | `npm ci --prefix tools/reference && pytest tests/differential` ([report](tests/differential/report-default.json)) |
-| In-Blender tests | 25 pass on Blender 4.2.23 LTS and 5.2.1 | `python scripts/blender_tests.py --blender <path to blender>` |
-| Streaming cost | the 8,847-character gallery program streamed in 23-character chunks: 385 frames, each re-parsed, evaluated and drawn; median 3.39 ms (p95 7.49) on Blender 5.2.1, median 3.99 ms (p95 16.75) on 4.2.23 LTS | same command ([report](tests/blender/streaming-report.json)) |
+| In-Blender tests | 27 pass on Blender 4.2.23 LTS and 5.2.1 LTS | `python scripts/blender_tests.py --blender <path to blender>` |
+| Streaming cost | the 8,847-character gallery program streamed in 23-character chunks: 385 frames, each with the pending statement re-parsed, the answer evaluated and the panel built; median 3.52 ms (p95 7.45) on Blender 5.2.1 LTS, median 3.26 ms (p95 13.39) on 4.2.23 LTS, run headless (`blender -b`) on Windows | same command ([report](tests/blender/streaming-report.json)) |
 
 The four recorded answers in [`examples`](extension/blender_lang/examples) were produced by Alibaba Model Studio's
 `qwen3.8-flash` through
@@ -158,6 +159,8 @@ statements, and replay streams that repair too.
 | Fields work while the answer streams and keep their values; buttons wait | `test_a_field_works_while_the_answer_streams_and_keeps_its_value` |
 | Answers never reach file paths or file-writing operator options | `test_answers_cannot_reach_file_paths` |
 | An action the panel does not run is shown, not dropped | `test_an_action_blender_lang_does_not_run_is_shown_not_dropped` |
+| A problem counts as fixed only when the fresh check no longer finds it | `test_the_panel_counts_a_problem_as_fixed_only_when_the_fresh_check_no_longer_finds_it` |
+| The loop wakes at once for ready work and on time for a timer | `test_the_loop_wakes_at_once_for_ready_work_and_on_time_for_a_timer` |
 
 </details>
 
@@ -169,7 +172,12 @@ Get Extensions › ▾ › Install from Disk**. Press <kbd>N</kbd> in the 3D Vie
 
 **Try it with no key:** open [`examples/studio.blend`](examples/studio.blend) (saved with Blender 5.2; for 4.2, build
 it with `blender -b --factory-startup -P scripts/build_demo_scene.py -- studio.blend`), select the mug and pick
-**Replay a recorded answer**.
+**Replay a recorded answer**. The menu lists the four recorded questions: *Make the mug glossy blue ceramic* and
+*Make a turntable of the mug* act on the mug; *Why is this scene slow to render? Help me fix it* and *Help me light
+this product shot* act on the whole scene.
+
+To build the zip yourself instead of downloading it: `python scripts/build_extension.py --blender <path to blender>`
+writes `dist/blender_lang-1.0.0.zip`.
 
 **Connect a model** in **Edit › Preferences › Add-ons › Blender Lang** (Blender lists extensions with the add-ons).
 The extension asks for network access (to reach the model), files (to save and replay recordings) and the clipboard:

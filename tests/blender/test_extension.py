@@ -162,6 +162,8 @@ class ExtensionTest(unittest.TestCase):
         if "blender" in report:  # the single-run format this file had before
             report = {}
         report[bpy.app.version_string] = {
+            "os": sys.platform,
+            "mode": "blender -b; the panel's draw functions called by the test into a recorded layout",
             "frames": len(timings),
             "characters": len(program),
             "chunk_characters": 23,
@@ -236,6 +238,27 @@ class ExtensionTest(unittest.TestCase):
         buttons = [op for op in self.render(answer).calls("operator") if op["args"].get("text") == "Go"]
         self.assertTrue(buttons[0]["enabled"])
         self.assertEqual(answer.view.get_field_value("f", "name"), "Studio")
+
+    def test_the_loop_wakes_at_once_for_ready_work_and_on_time_for_a_timer(self) -> None:
+        # loop.py reads CPython's ready queue and timer heap; this fails if a Python release changes them.
+        aio = self.loop.get_loop()
+        aio.call_soon(lambda: None)
+        self.assertEqual(self.loop._next_interval(aio, False), self.loop._BUSY_INTERVAL)
+        self.loop._step()
+        handle = aio.call_later(0.05, lambda: None)
+        self.assertLess(self.loop._next_interval(aio, False), 0.06)
+        self.assertGreaterEqual(self.loop._next_interval(aio, False), self.loop._BUSY_INTERVAL)
+        handle.cancel()
+
+    def test_the_panel_counts_a_problem_as_fixed_only_when_the_fresh_check_no_longer_finds_it(self) -> None:
+        answer = self.answer('root = Stack([t])\nt = TextContent("Hi")')
+        a = {"code": "state-shape", "statementId": "$a", "message": "a"}
+        b = {"code": "state-shape", "statementId": "$b", "message": "b"}
+        new = {"code": "blender-tool", "statementId": "q", "message": "new"}
+        answer.repairs = [{"problems": [a, b], "chunks": [], "left": [b, new]}]
+        answer.streaming = False
+        texts = " ".join(self.render_panel(answer))
+        self.assertIn("1 fixed in edit mode, 2 left", texts)
 
     def test_binding_and_set_action_update_each_other(self) -> None:
         answer = self.answer(

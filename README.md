@@ -39,8 +39,8 @@ Viewport's sidebar as native Blender panels whose sliders, fields and buttons ac
 
 | Why is this scene slow? | Make a turntable of the mug |
 |---|---|
-| <img src="docs/slow-render.gif" width="300" alt="The sidebar streams KPI tiles, a table and a bar chart of the heaviest meshes, filled by a live scene query. Decimate drops the sculpt from 503,808 to 87,537 faces in the same table, and the denoise button drops the samples from 4096 to 256."> | <img src="docs/turntable.gif" width="520" alt="A form with sliders for frames, radius, height and lens streams in. The sliders move, Build turntable adds a camera on an orbit, and the viewport plays the orbit through the new camera."> |
-| A [`Query`](extension/blender_lang/scene/tools.py) reads the scene into a table and a chart; each fix is a `Mutation` and one undo step | Sliders write OpenUI state through native Blender properties; the button runs `make_turntable` |
+| <img src="docs/slow-render.gif" width="300" alt="The sidebar streams KPI tiles, a table and a bar chart of the heaviest meshes, filled by a live scene query. Decimate drops the sculpt from 503,808 to 87,537 faces in the same table, and the denoise button drops the samples from 4096 to 256."> | <img src="docs/turntable.gif" width="520" alt="A turntable form streams in. The answer declared its sliders as single numbers; the panel shows Fixing 4 while edit mode rewrites those four statements. The sliders for frames, radius, height and lens move, Build turntable adds a camera on an orbit, and the viewport plays the orbit through the new camera."> |
+| A [`Query`](extension/blender_lang/scene/tools.py) reads the scene into a table and a chart; each fix is a `Mutation` and one undo step | Self-repair in edit mode fixes the sliders' state; sliders write OpenUI state through native Blender properties; the button runs `make_turntable` |
 
 ## Why Blender
 

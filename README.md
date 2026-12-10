@@ -33,7 +33,7 @@ Viewport's sidebar as native Blender panels whose sliders, fields and buttons ac
 |---|---|
 | **Spec coverage** | [`src/openui_lang`](src/openui_lang): the language core, ported module by module, passes the official fixtures unchanged ([`test_conformance.py`](tests/core/test_conformance.py), [`test_conformance_interactions.py`](tests/core/test_conformance_interactions.py)) and matches the TypeScript reference after every chunk of 978 streamed cases ([`tests/differential`](tests/differential/test_reference_parity.py)). All 88 components draw natively: [`render/components`](extension/blender_lang/render/components), checked by [`test_every_library_component_has_a_native_draw_function`](tests/blender/test_extension.py#L94) |
 | **Streaming quality** | Immediate mode on both sides: [`render/draw.py`](extension/blender_lang/render/draw.py) draws the latest partial tree on every redraw, so nothing is diffed and no widget goes stale. The network runs on a thread ([`llm.py`](extension/blender_lang/llm.py#L104)), OpenUI's async runtime on an asyncio loop stepped from `bpy.app.timers` ([`loop.py`](extension/blender_lang/loop.py#L55-L75)). Controls stay disabled until the answer ends; typed values survive every re-parse ([`render/fields.py`](extension/blender_lang/render/fields.py#L72)) |
-| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), is the only module that talks to the language core. The core is typed (`mypy --strict`), everything is linted and formatted with ruff, and CI runs 378 core tests and 20 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
+| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), is the only module that talks to the language core. The core is typed (`mypy --strict`), everything is linted and formatted with ruff, and CI runs 378 core tests and 22 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
 
 ## See it work
 
@@ -70,7 +70,8 @@ of the same calls.
 4. **A finished answer is checked, then repaired.** [`engine.problems`](extension/blender_lang/engine.py#L191)
    collects OpenUI's parse and runtime errors and what only Blender can check: a bound path that does not resolve,
    a material or object that does not exist, an operator outside the allowlist, a `Query` or `Mutation` naming a tool
-   the scene does not have. If there are any, the session asks the model for only the broken statements in OpenUI's
+   the scene does not have, and state read as a list (`$frames[0]`) but declared as one value (`$frames = 120`),
+   which a slider shows as "null" until it first moves. If there are any, the session asks the model for only the broken statements in OpenUI's
    edit mode and merges them into the answer in place ([`session.py`](extension/blender_lang/session.py#L224-L254)).
 
 ### How OpenUI is used
@@ -120,11 +121,13 @@ The full program is [`examples/gallery.oui`](extension/blender_lang/examples/gal
 | Official conformance fixtures, copied unchanged | 59/59 program cases, 12/12 interaction cases | `pytest tests/core/test_conformance.py tests/core/test_conformance_interactions.py` |
 | lang-core's own tests, ported | 376 tests in `tests/core` pass: the conformance cases, 7/7 prompt-parity files and every lang-core unit test in scope | `pytest tests/core` |
 | Differential test against `@openuidev/lang-core` (Node) | 163 programs from the fixtures, docs and spec; 978 cases (whole, streamed in random chunks, cut off); 6,536 frames compared after every chunk; 0 mismatches, with both the fixture library and the default library | `npm ci --prefix tools/reference && pytest tests/differential` ([report](tests/differential/report-default.json)) |
-| In-Blender tests | 20 pass on Blender 4.2.23 LTS and 5.2.1 | `python scripts/blender_tests.py --blender <path to blender>` |
+| In-Blender tests | 22 pass on Blender 4.2.23 LTS and 5.2.1 | `python scripts/blender_tests.py --blender <path to blender>` |
 | Streaming cost | the 8,653-character gallery program streamed in 23-character chunks: 377 frames, each re-parsed, evaluated and laid out; median 3.9 ms, p95 8.1 ms on Blender 5.2.1 | same command ([report](tests/blender/streaming-report.json)) |
 
 The four recorded answers in [`examples`](extension/blender_lang/examples) were produced by `qwen3.8-flash` through
-the extension on the demo scene, with their chunk timings; replay plays them back through the same code path.
+the extension on the demo scene, with their chunk timings; replay plays them back through the same code path. The
+turntable answer declared its sliders as single numbers; it carries the edit-mode repair that rewrote those four
+statements, and replay streams that repair too.
 
 <details><summary>Claims and the tests that pin them</summary>
 
@@ -139,7 +142,8 @@ the extension on the demo scene, with their chunk timings; replay plays them bac
 | A mutation button changes the scene; a query fills a table | `test_mutation_button_changes_the_scene`, `test_query_result_fills_a_table` |
 | Validation stops a submit and shows the rule | `test_validation_stops_a_submit_and_shows_the_rule` |
 | Edit mode replaces only the named statements | `test_edit_mode_patch_replaces_only_the_named_statements` |
-| Self-repair names what is wrong: paths, objects, operators, tools | `test_problems_name_the_statements_a_repair_must_fix`, `test_problems_catch_tools_and_properties_the_scene_does_not_have` |
+| Self-repair names what is wrong: paths, objects, operators, tools, state shapes | `test_problems_name_the_statements_a_repair_must_fix`, `test_problems_catch_tools_and_properties_the_scene_does_not_have`, `test_problems_catch_state_read_as_a_list_but_declared_as_one_value` |
+| The recorded answers, repairs merged, leave nothing to repair | `test_the_recorded_answers_have_no_problem_left_to_repair` |
 | No key: nothing is sent and the panel says what to do | `test_asking_without_a_key_says_what_to_do_and_sends_nothing`, `test_a_refused_key_reads_as_one_sentence_not_json` |
 | A recording replays with its chunks | `test_recorded_answer_replays_with_its_chunks` |
 

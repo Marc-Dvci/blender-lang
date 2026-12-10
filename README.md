@@ -33,7 +33,7 @@ Viewport's sidebar as native Blender panels whose sliders, fields and buttons ac
 |---|---|
 | **Spec coverage** | [`src/openui_lang`](src/openui_lang): the language core, ported module by module, passes the official fixtures unchanged ([`test_conformance.py`](tests/core/test_conformance.py), [`test_conformance_interactions.py`](tests/core/test_conformance_interactions.py)) and matches the TypeScript reference after every chunk on 978 cases ([`tests/differential`](tests/differential/test_reference_parity.py)). All 88 components draw in Blender's own UI: [`render/components`](extension/blender_lang/render/components), checked by [`test_every_library_component_has_a_native_draw_function`](tests/blender/test_extension.py#L102) |
 | **Streaming quality** | Immediate mode on both sides: the streaming parser keeps completed statements and re-parses only the one still arriving, and [`render/draw.py`](extension/blender_lang/render/draw.py) builds the panel from the latest tree on every redraw Blender makes, so no widget tree is diffed and no widget goes stale. The network runs on a thread ([`llm.py`](extension/blender_lang/llm.py#L72-L76)), OpenUI's async runtime on an asyncio loop stepped from `bpy.app.timers` ([`loop.py`](extension/blender_lang/loop.py#L55-L79)); the chunks that arrive within one step (1/60 s) are evaluated together, then the sidebar is redrawn. Fields, sliders and scene properties work while the answer streams, and what the user sets survives every re-parse ([`render/fields.py`](extension/blender_lang/render/fields.py#L150), [`test_a_field_works_while_the_answer_streams_and_keeps_its_value`](tests/blender/test_extension.py#L221)); buttons that run an action plan wait for the whole answer, since a plan can name statements still to come |
-| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), runs the language core for the panel (library, prompt, runtime, state and actions); what only Blender can check about an answer is in [`checks.py`](extension/blender_lang/checks.py). The core is type-checked by mypy in strict mode ([`pyproject.toml`](pyproject.toml)), everything is linted and formatted with ruff, and CI runs 378 tests (376 core and conformance, 2 differential) and 32 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
+| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), runs the language core for the panel (library, prompt, runtime, state and actions); what only Blender can check about an answer is in [`checks.py`](extension/blender_lang/checks.py). The core is type-checked by mypy in strict mode ([`pyproject.toml`](pyproject.toml)), everything is linted and formatted with ruff, and CI runs 378 tests (376 core and conformance, 2 differential) and 33 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
 
 ## See it work
 
@@ -121,12 +121,13 @@ real YYYY-MM-DD day, `SwitchGroup` draws as check boxes, and `Modal` as a box in
   and an allowed Blender operator keeps its own undo behaviour.
 - **No action is dropped in silence.** An action the panel does not run is named in the panel.
 - **Links open only on the web.** `@OpenUrl` opens `http` and `https` links; a file or app link from an answer is
-  refused and the panel says so.
+  refused and the panel says so. Images load only from `http` and `https` links, into a cache in the system's temp
+  folder; an image given as a file path is shown as its text.
 - **Stop means stop.** Text still on its way when Stop is pressed is dropped, whether it comes from the model or from
   a recorded answer, and Clear does the same. A stopped or failed answer is not sent back to the model with the next
   question.
 - **Nothing goes to a hosted model service without a key.** With no key set, a question shows where to add one
-  instead of calling the service (a model on this machine, such as Ollama, needs none) ([`test_asking_without_a_key_says_what_to_do_and_sends_nothing`](tests/blender/test_extension.py#L439)).
+  instead of calling the service (a model on this machine, such as Ollama, needs none) ([`test_asking_without_a_key_says_what_to_do_and_sends_nothing`](tests/blender/test_extension.py#L445)).
 
 ## Evidence
 
@@ -135,7 +136,7 @@ real YYYY-MM-DD day, `SwitchGroup` draws as check boxes, and `Modal` as a box in
 | Official conformance fixtures: `spec/fixtures/1.0` of thesysdev/openui at commit `ac5a1fb` (9 Dec 2026), byte-identical to upstream with its numbering gaps; the language spec (version 1.1) names this suite as the one a client passes | 59/59 program cases (58 with an expected result, 1 validation case), 12/12 interaction cases (the 12 `interactions.json` files: 9 action and 3 state fixtures) | `pytest tests/core/test_conformance.py tests/core/test_conformance_interactions.py` |
 | lang-core's own tests, ported | 376 tests in `tests/core` pass: the conformance cases, 7/7 prompt-parity files and every lang-core unit test in scope | `pytest tests/core` |
 | Differential test against `@openuidev/lang-core` (Node) | 163 programs from the fixtures, docs and spec, each run whole, streamed in random chunks, and cut off mid-statement: 978 cases; 6,536 frames compared after every chunk; 0 mismatches, with both the fixture library and the default library | `npm ci --prefix tools/reference && pytest tests/differential` ([report](tests/differential/report-default.json)) |
-| In-Blender tests | 32 pass on Blender 4.2.23 LTS and 5.2.1 LTS | `python scripts/blender_tests.py --blender <path to blender>` |
+| In-Blender tests | 33 pass on Blender 4.2.23 LTS and 5.2.1 LTS | `python scripts/blender_tests.py --blender <path to blender>` |
 | Streaming cost | the 8,847-character gallery program streamed in 23-character chunks: 385 frames, each with the pending statement re-parsed, the answer evaluated and the panel's draw code run; median 3.52 ms (p95 7.45) on Blender 5.2.1 LTS, median 3.26 ms (p95 13.39) on 4.2.23 LTS, run headless (`blender -b`, which has no window, so the panel draws into a recorded layout) on Windows | same command ([report](tests/blender/streaming-report.json)) |
 
 The four recorded answers in [`examples`](extension/blender_lang/examples) were produced by Alibaba Model Studio's
@@ -162,9 +163,9 @@ statements, and replay streams that repair too.
 | No key: nothing is sent and the panel says what to do | `test_asking_without_a_key_says_what_to_do_and_sends_nothing`, `test_a_refused_key_reads_as_one_sentence_not_json` |
 | A recording replays with its chunks | `test_recorded_answer_replays_with_its_chunks` |
 | Fields work while the answer streams and keep their values; buttons wait | `test_a_field_works_while_the_answer_streams_and_keeps_its_value` |
-| Answers never reach file paths or file-writing operator options, and open only web links | `test_answers_cannot_reach_file_paths`, `test_an_answer_opens_only_web_links` |
+| Answers never reach file paths or file-writing operator options, and open and load only web links | `test_answers_cannot_reach_file_paths`, `test_an_answer_opens_only_web_links`, `test_images_load_only_from_web_links` |
 | Stop drops the text still on its way and keeps the stopped answer out of the conversation; Stop and Clear end a recorded answer too; a failed answer stays out of the conversation | `test_stop_drops_the_text_still_on_its_way_and_keeps_the_answer_out_of_the_history`, `test_stop_and_clear_also_end_a_recorded_answer`, `test_a_failed_answer_stays_out_of_the_conversation` |
-| A date field accepts only real calendar days | `test_a_date_field_accepts_only_real_calendar_days` |
+| A date field flags any value that is not a real calendar day | `test_a_date_field_accepts_only_real_calendar_days` |
 | An action the panel does not run is shown, not dropped | `test_an_action_blender_lang_does_not_run_is_shown_not_dropped` |
 | A problem counts as fixed only when the fresh check no longer finds it | `test_the_panel_counts_a_problem_as_fixed_only_when_the_fresh_check_no_longer_finds_it` |
 | The loop wakes at once for ready work and on time for a timer | `test_the_loop_wakes_at_once_for_ready_work_and_on_time_for_a_timer` |
@@ -201,7 +202,8 @@ The extension asks for network access (to reach the model), files (to save and r
 python -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-pytest                          # core, conformance and (with Node) differential tests
+npm ci --prefix tools/reference   # the TypeScript reference, for the differential test
+pytest                          # core, conformance and differential tests
 python scripts/build_extension.py --blender /path/to/blender   # dist/blender_lang-1.0.0.zip
 python scripts/blender_tests.py --blender /path/to/blender
 ```

@@ -422,6 +422,12 @@ class ExtensionTest(unittest.TestCase):
         )
         self.assertEqual(opened, ["https://docs.blender.org"])
 
+    def test_images_load_only_from_web_links(self) -> None:
+        images = module("render.images")
+        for src in ("file:///C:/Windows/win.ini", "C:/Users/someone/secret.png", "/etc/passwd"):
+            self.assertIsNone(images.icon_for(src))
+            self.assertNotIn(src, images._state, src)  # no download or file read was started
+
     def test_an_action_blender_lang_does_not_run_is_shown_not_dropped(self) -> None:
         answer = self.answer('root = Stack([t])\nt = TextContent("Hi")')
         self.session.SESSION.on_action(answer, {"type": "Teleport", "params": {}})

@@ -291,7 +291,7 @@ class ExtensionTest(unittest.TestCase):
     def test_problems_catch_state_read_as_a_list_but_declared_as_one_value(self) -> None:
         # A slider stores a list: "$frames[0]" of "$frames = 120" is null until the slider first moves.
         answer = self.answer(
-            'root = Stack([s, t])\n$frames = 120\n$lens = [50]\n'
+            "root = Stack([s, t])\n$frames = 120\n$lens = [50]\n"
             's = Slider("frames", "discrete", 24, 360, 12, [120], null, null, $frames)\n'
             't = TextContent("Over " + $frames[0] + " frames, lens " + $lens[0] + ", not \\"$x[0]\\"")'
         )

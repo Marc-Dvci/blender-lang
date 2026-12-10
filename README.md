@@ -101,7 +101,7 @@ of the same calls.
 | Buttons (3), Data (6), Cards (17) | Button, IconButton, TagBlock, EntityList, Snippet, Overview, Composite cards… | operators carrying the action plan, icons mapped to Blender's icon set |
 | **Blender (6)** | Prop, ColorWheel, MaterialPreview, MaterialInputs, SceneObject, OperatorButton | the real property, Blender's material preview, an allowlist of 24 operators |
 
-Blender's widget set has no date picker, switch or floating dialog: `DatePicker` is a text field checked as a
+Three components take the nearest form Blender's widget set offers: `DatePicker` is a text field checked as a
 real YYYY-MM-DD day, `SwitchGroup` draws as check boxes, and `Modal` as a box in the panel. The full program is
 [`examples/gallery.oui`](extension/blender_lang/examples/gallery.oui); the test
 [`test_gallery_of_all_components_draws_natively`](tests/blender/test_extension.py#L117) draws it in Blender.
@@ -166,7 +166,7 @@ statements, and replay streams that repair too.
 | Answers never reach file paths or file-writing operator options, and open and load only web links | `test_answers_cannot_reach_file_paths`, `test_an_answer_opens_only_web_links`, `test_images_load_only_from_web_links` |
 | Stop drops the text still on its way and keeps the stopped answer out of the conversation; Stop and Clear end a recorded answer too; a failed answer stays out of the conversation | `test_stop_drops_the_text_still_on_its_way_and_keeps_the_answer_out_of_the_history`, `test_stop_and_clear_also_end_a_recorded_answer`, `test_a_failed_answer_stays_out_of_the_conversation` |
 | A date field flags any value that is not a real calendar day | `test_a_date_field_accepts_only_real_calendar_days` |
-| An action the panel does not run is shown, not dropped | `test_an_action_blender_lang_does_not_run_is_shown_not_dropped` |
+| An action the panel does not run is named in the panel | `test_an_action_blender_lang_does_not_run_is_shown_not_dropped` |
 | A problem counts as fixed only when the fresh check no longer finds it | `test_the_panel_counts_a_problem_as_fixed_only_when_the_fresh_check_no_longer_finds_it` |
 | The loop wakes at once for ready work and on time for a timer | `test_the_loop_wakes_at_once_for_ready_work_and_on_time_for_a_timer` |
 

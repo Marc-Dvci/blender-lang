@@ -6,14 +6,19 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 <p align="center">
-  <img src="docs/glaze.gif" width="860" alt="In Blender, the question 'Make the mug glossy blue ceramic' streams into the sidebar as a native panel: a material preview, a colour wheel and roughness, clear coat and IOR sliders bound to the mug's material. Apply turns the mug blue, the roughness slider changes its gloss, and Ctrl+Z puts it back.">
+  <a href="https://youtu.be/mznGFhJC00s"><img src="docs/film.png" width="860" alt="The Blender Lang demo film: a question streams into Blender's sidebar as a native panel bound to the mug's material, a scene query fills a table and a chart, a turntable answer repairs itself in OpenUI's edit mode, then the conformance and streaming figures. Play button: watch it on YouTube."></a>
 </p>
+<p align="center"><a href="https://youtu.be/mznGFhJC00s">Watch the demo film</a> (1 min 52 s)</p>
 
 **Blender Lang is an OpenUI renderer for Blender: a model's answer, written in OpenUI Lang, streams into the 3D
 Viewport's sidebar as native Blender panels whose sliders, fields and buttons act on the open scene.**
 
-[Run it](#run-it) · [For judges](#for-judges) · [How it works](#how-it-works) · [Evidence](#evidence) ·
+[Film](https://youtu.be/mznGFhJC00s) · [Run it](#run-it) · [For judges](#for-judges) · [How it works](#how-it-works) · [Evidence](#evidence) ·
 [Components](#every-component-drawn-in-blender) · [Safety](#what-an-answer-can-and-cannot-do)
+
+<p align="center">
+  <img src="docs/glaze.gif" width="860" alt="In Blender, the question 'Make the mug glossy blue ceramic' streams into the sidebar as a native panel: a material preview, a colour wheel and roughness, clear coat and IOR sliders bound to the mug's material. Apply turns the mug blue, the roughness slider changes its gloss, and Ctrl+Z puts it back.">
+</p>
 
 | | |
 |---|---|

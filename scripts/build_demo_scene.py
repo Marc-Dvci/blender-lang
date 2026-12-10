@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import sys
 
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -56,13 +57,30 @@ def mug() -> bpy.types.Object:
     bevel.segments = 3
     body.modifiers.new("Subdivision", "SUBSURF").levels = 1
 
+    # The handle: the outer arc of an upright torus, cut on a plane inside the wall so its ends sit in it.
     bpy.ops.mesh.primitive_torus_add(
         major_radius=0.024, minor_radius=0.006, location=(0.046, 0, 0.05), rotation=(math.pi / 2, 0, 0)
     )
     handle = bpy.context.active_object
     handle.name = "Mug Handle"
     handle.scale.x = 0.8
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    mesh = bmesh.new()
+    mesh.from_mesh(handle.data)
+    wall_middle = 0.038 - handle.location.x  # the wall runs from 0.036 to 0.04 m off the mug's axis
+    bmesh.ops.bisect_plane(
+        mesh,
+        geom=mesh.verts[:] + mesh.edges[:] + mesh.faces[:],
+        plane_co=(wall_middle, 0, 0),
+        plane_no=(1, 0, 0),
+        clear_inner=True,
+    )
+    mesh.to_mesh(handle.data)
+    mesh.free()
+    bpy.context.view_layer.update()
+    placed = handle.matrix_world.copy()
     handle.parent = body
+    handle.matrix_world = placed
     glaze = principled("Mug Glaze", (0.75, 0.72, 0.68), 0.35, **{"Coat Weight": 0.2})
     for obj in (body, handle):
         obj.data.materials.append(glaze)
@@ -72,7 +90,7 @@ def mug() -> bpy.types.Object:
 
 
 def table() -> None:
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, -0.02))
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, -0.01))
     top = bpy.context.active_object
     top.name = "Table"
     top.scale = (0.9, 0.6, 0.02)

@@ -1,13 +1,13 @@
-"""The one module that talks to ``openui_lang``: library, prompt, runtime, state and actions.
+"""The adapter between the panel and ``openui_lang``: library, prompt, runtime, state and actions.
 
-Everything Blender-specific stays outside this file, and everything about the language stays in
-``openui_lang`` (a Python port of OpenUI's lang-core that passes the official conformance suite).
+It imports nothing from ``bpy``: what only Blender can check about an answer lives in ``checks``, and everything
+about the language stays in ``openui_lang`` (a Python port of OpenUI's lang-core that passes the official
+conformance suite).
 """
 
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 from collections.abc import Callable
 from functools import cache
@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, Any
 from openui_lang.functions import define_action
 from openui_lang.library import Library, LibraryDefinition, define_component
 from openui_lang.parser.merge import merge_statements
-from openui_lang.parser.parser import Parser, create_parser
 from openui_lang.parser.prompt import generate_system_prompt
 from openui_lang.runtime.renderer.headless import HeadlessInputs, create_headless_renderer
 from openui_lang.runtime.renderer.types import RendererCallbacks
@@ -57,7 +56,7 @@ def library() -> Library:
         props = {}
         for key in defs.get(name, {}).get("properties") or {}:
             prop = any_()
-            if f"{key}: $binding<" in info["signature"] or f"{key}?: $binding<" in info["signature"]:
+            if re.search(rf"(?<![\w$]){re.escape(key)}\??: \$binding<", info["signature"]):
                 mark_reactive(prop)
             props[key] = prop
         components.append(
@@ -190,136 +189,6 @@ def merge(base: str, patch: str) -> str:
     return str(merge_statements(base, patch))
 
 
-def problems(answer: Answer) -> list[dict[str, Any]]:
-    """Everything wrong with a finished answer, as OpenUI-style error objects.
-
-    OpenUI's own parse and runtime errors, plus what only Blender can check: a bound path that
-    does not resolve, a material or object that does not exist, an operator answers may not run.
-    The session sends these back to the model in edit mode, and the fix merges into the answer.
-    """
-    import bpy
-
-    from .render.components.blender import OPERATORS
-    from .scene import paths
-
-    runtime = getattr(answer, "_runtime", None)
-    # The parser's errors come from the final text itself; the runtime's arrive through a callback
-    # that can fire after the stream has ended, so both are read and duplicates dropped.
-    reported = [*_parser().parse(answer.program)["meta"]["errors"]]
-    reported += errors(runtime) if runtime is not None else []
-    found: list[dict[str, Any]] = []
-    for e in reported:
-        entry = {"code": e.get("code"), "statementId": e.get("statementId"), "message": e.get("message", "")}
-        if entry not in found:
-            found.append(entry)
-
-    def check(node: dict[str, Any]) -> str | None:
-        props = node.get("props") or {}
-        kind = node.get("typeName")
-        if kind in {"Prop", "ColorWheel"}:
-            try:
-                paths.resolve(str(props.get("path") or ""))
-            except paths.PathError as error:
-                return f"path {props.get('path')!r}: {error}"
-        if kind in {"MaterialPreview", "MaterialInputs"} and props.get("material"):
-            if props["material"] not in bpy.data.materials:
-                return f"there is no material {props['material']!r}"
-        if kind == "SceneObject" and props.get("name") not in bpy.data.objects:
-            return f"there is no object {props.get('name')!r}"
-        if kind == "OperatorButton" and props.get("op") not in OPERATORS:
-            return f"operator {props.get('op')!r} is not one of the allowed operators"
-        return None
-
-    def walk(value: Any) -> None:
-        if is_element(value):
-            message = check(value)
-            if message:
-                found.append(
-                    {"code": "blender-binding", "statementId": value.get("statementId"), "message": message}
-                )
-            for prop in (value.get("props") or {}).values():
-                walk(prop)
-        elif isinstance(value, list | tuple):
-            for item in value:
-                walk(item)
-
-    walk(root(answer.tree))
-    found.extend(tool_problems(answer.program))
-    found.extend(state_problems(answer.program))
-    return found
-
-
-@cache
-def _parser() -> Parser:
-    spec = library_spec()
-    return create_parser(spec["schema"], spec["root"])
-
-
-def tool_problems(program: str) -> list[dict[str, Any]]:
-    """Queries and mutations that name a tool the scene does not have, or a property it cannot set.
-
-    A misnamed tool fails only when its query runs or its button is pressed; checked here, it goes
-    back to the model with the rest of the answer's problems before anyone presses anything.
-    """
-    from .scene import paths, tools
-
-    known = tools.provider()
-    parsed = _parser().parse(program)
-    found = []
-    for kind, statements in (
-        ("query", parsed["queryStatements"]),
-        ("mutation", parsed["mutationStatements"]),
-    ):
-        for statement in statements:
-            tool = statement.get("toolAST") or {}
-            if tool.get("k") != "Str":
-                continue
-            name = tool.get("v")
-            message = None
-            if name not in known:
-                message = f"{kind} tool {name!r} does not exist; the tools are {', '.join(sorted(known))}"
-            elif name == "set_property":
-                args = dict((statement.get("argsAST") or {}).get("entries") or [])
-                path = args.get("path") or {}
-                if path.get("k") == "Str":
-                    try:
-                        paths.resolve(path["v"])
-                    except paths.PathError as error:
-                        message = f"set_property path {path['v']!r}: {error}"
-            if message:
-                found.append(
-                    {"code": "blender-tool", "statementId": statement["statementId"], "message": message}
-                )
-    return found
-
-
-_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
-_INDEXED = re.compile(r"(\$[A-Za-z_]\w*)\s*\[")
-
-
-def state_problems(program: str) -> list[dict[str, Any]]:
-    """State read as a list (``$frames[0]``) but declared as one value (``$frames = 120``).
-
-    A slider, a check-box group or a multi-select stores a list, so ``$frames[0]`` reads the slider
-    once it has moved; before that it reads ``120[0]``, which is null, and a label shows "null".
-    """
-    declared = _parser().parse(program)["stateDeclarations"]
-    found = []
-    for name in dict.fromkeys(_INDEXED.findall(_STRING.sub('""', program))):
-        value = declared.get(name)
-        if isinstance(value, bool | int | float | str):
-            shown = json.dumps(value)
-            found.append(
-                {
-                    "code": "state-shape",
-                    "statementId": name,
-                    "message": f"{name} is read as a list ({name}[0]) but declared as {shown}; "
-                    f"a slider stores a list, so declare it as [{shown}]",
-                }
-            )
-    return found
-
-
 # ─── state ──────────────────────────────────────────────────────────────────
 
 
@@ -420,5 +289,10 @@ def trigger(view: Any, label: str, form: str | None, action: Any) -> None:
     """Run an action plan to completion now (inside the operator that owns the undo step)."""
     event_loop = loop.get_loop()
     coroutine = view.trigger_action(label, form, action)
-    if asyncio.iscoroutine(coroutine):
-        event_loop.run_until_complete(coroutine)
+    if not asyncio.iscoroutine(coroutine):
+        return
+    if event_loop.is_running():
+        # Called from inside a loop callback: the plan finishes on the loop's next steps instead.
+        event_loop.create_task(coroutine)
+        return
+    event_loop.run_until_complete(coroutine)

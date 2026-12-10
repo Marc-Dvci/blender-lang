@@ -1,7 +1,16 @@
 {
- "frames": 385,
- "characters": 8847,
- "median_ms": 4.06,
- "p95_ms": 8.93,
- "blender": "4.2.23 LTS"
+ "4.2.23 LTS": {
+  "frames": 385,
+  "characters": 8847,
+  "chunk_characters": 23,
+  "median_ms": 3.99,
+  "p95_ms": 16.75
+ },
+ "5.2.1 LTS": {
+  "frames": 385,
+  "characters": 8847,
+  "chunk_characters": 23,
+  "median_ms": 3.39,
+  "p95_ms": 7.49
+ }
 }

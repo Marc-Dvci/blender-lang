@@ -17,7 +17,7 @@ from typing import Any
 
 import bpy
 
-from . import engine, llm, loop, preferences, replay
+from . import checks, engine, llm, loop, preferences, replay
 from .render import fields
 from .scene import context as scene_context
 
@@ -44,6 +44,7 @@ class Answer:
     text: str = ""
     streaming: bool = True
     error: str | None = None
+    notice: str | None = None  # something the answer asked for that the panel could not do
     base_program: str | None = None  # set when this answer is an edit of an earlier one
     stats: llm.StreamStats | None = None
     created: float = field(default_factory=time.time)
@@ -224,7 +225,10 @@ class Session:
     def _finish(self, answer: Answer) -> None:
         answer.streaming = False
         answer.update()
-        found = engine.problems(answer) if answer.error is None else []
+        found = checks.problems(answer) if answer.error is None else []
+        if answer.repairs:
+            # What the last repair left: the panel counts only what a check after the repair no longer finds.
+            answer.repairs[-1]["left"] = found
         if found and len(answer.repairs) < MAX_REPAIRS:
             self._repair(answer, found)
             return
@@ -266,6 +270,8 @@ class Session:
             answer.streaming = False
             answer.update()
             if index >= len(recording.repairs):
+                if answer.repairs:
+                    answer.repairs[-1]["left"] = checks.problems(answer)
                 answer.stats = llm.StreamStats(
                     started=0.0,
                     first_token=recording.first_token,
@@ -275,7 +281,7 @@ class Session:
                 )
                 answer.mark_dirty()
                 return
-            repair = recording.repairs[index]
+            repair = dict(recording.repairs[index])
             answer.repairs.append(repair)
             answer.base_program = answer.program
             answer.text = ""
@@ -320,6 +326,10 @@ class Session:
             _in_view3d(lambda: bpy.ops.screen.animation_play())
         elif kind == "CopyToClipboard":
             bpy.context.window_manager.clipboard = str(params.get("text", ""))
+        else:
+            # Never drop an action in silence: the panel says what was asked for.
+            answer.notice = f"This answer asked for '{kind}', which Blender Lang does not run."
+            answer.mark_dirty()
 
 
 def _in_view3d(fn: Callable[[], Any]) -> None:

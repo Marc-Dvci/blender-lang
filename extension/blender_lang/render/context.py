@@ -96,14 +96,12 @@ class DrawContext:
         if spec.kind == "ENUM" and draw.pop("expand", False):
             # One button per option with its label: Blender drops the labels of an expanded enum
             # whose items and value both come from callbacks.
+            # Fields work while the answer streams: OpenUI's store keeps what the user set across every re-parse.
             group = layout.column(align=True) if draw.pop("vertical", False) else layout.row(align=True)
-            group.enabled = not self.streaming
             for value, name, _description in spec.items:
                 group.prop_enum(owner, ident, value, text=name)
             return
-        row = layout.row()
-        row.enabled = not self.streaming
-        row.prop(owner, ident, **draw)
+        layout.row().prop(owner, ident, **draw)
 
     def field_key(self, name: str) -> str:
         return f"{self.answer.id}|{self.form or ''}|{name}"
@@ -135,6 +133,7 @@ class DrawContext:
         """
         key = self.answer.register_action(self.key, label_for_event or label, self.form, action, variant)
         row = layout.row()
+        # A button waits for the whole answer: its action plan may name statements still to come.
         row.enabled = not self.streaming
         op = row.operator("blender_lang.action", text=label, icon=icon, depress=depress, emboss=emboss)
         op.answer_id = self.answer.id

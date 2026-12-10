@@ -35,6 +35,7 @@ class ExtensionTest(unittest.TestCase):
     maxDiff = None
     session: Any
     engine: Any
+    checks: Any
     draw: Any
     fields: Any
     loop: Any
@@ -47,6 +48,7 @@ class ExtensionTest(unittest.TestCase):
         bpy.ops.preferences.addon_enable(module=MODULE)
         cls.session = module("session")
         cls.engine = module("engine")
+        cls.checks = module("checks")
         cls.draw = module("render.draw")
         cls.fields = module("render.fields")
         cls.loop = module("loop")
@@ -74,6 +76,12 @@ class ExtensionTest(unittest.TestCase):
             self.draw.draw_value(ctx, self.engine.root(answer.tree))
             self.fields.flush()
         return layout
+
+    def render_panel(self, answer: Any) -> list[str]:
+        """The texts of the whole answer as the sidebar panel draws it (header rows, notices, details)."""
+        layout = Layout()
+        module("ui.panel").draw_answer(layout, answer, 420.0, True)
+        return layout.texts()
 
     def settle(self, answer: Any) -> None:
         for _ in range(20):
@@ -145,16 +153,22 @@ class ExtensionTest(unittest.TestCase):
         answer.update()
         self.render(answer)
         timings.sort()
-        report = {
+        # One entry per Blender version, so the report keeps every version the tests ran on.
+        path = ROOT / "tests" / "blender" / "streaming-report.json"
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            report = {}
+        if "blender" in report:  # the single-run format this file had before
+            report = {}
+        report[bpy.app.version_string] = {
             "frames": len(timings),
             "characters": len(program),
+            "chunk_characters": 23,
             "median_ms": round(1000 * timings[len(timings) // 2], 2),
             "p95_ms": round(1000 * timings[int(len(timings) * 0.95)], 2),
-            "blender": bpy.app.version_string,
         }
-        (ROOT / "tests" / "blender" / "streaming-report.json").write_text(
-            json.dumps(report, indent=1) + "\n", encoding="utf-8"
-        )
+        path.write_text(json.dumps(dict(sorted(report.items())), indent=1) + "\n", encoding="utf-8")
 
     # ─── bindings ──────────────────────────────────────────────────────────
 
@@ -201,6 +215,27 @@ class ExtensionTest(unittest.TestCase):
         self.settle(answer)
         self.assertEqual(answer.view.store.get("$r"), [0.4])
         self.assertIn("radius 0.4 m", self.render(answer).texts())
+
+    def test_a_field_works_while_the_answer_streams_and_keeps_its_value(self) -> None:
+        head = 'root = Stack([f, more])\nf = Form("f", Buttons([b]), [FormControl("Name", Input("name"))])\n'
+        tail = 'b = Button("Go", @ToAssistant("Go"))\nmore = TextContent("' + "and more " * 30 + '")'
+        answer = self.answer(head, streaming=True)
+        layout = self.render(answer)
+        field = next(p for p in layout.calls("prop"))
+        self.assertTrue(field["enabled"])  # usable before the answer ends
+        setattr(bpy.context.window_manager.blender_lang_fields, field["args"]["prop"], "Studio")
+        for start in range(0, len(tail), 17):  # the rest of the answer arrives
+            answer.text += tail[start : start + 17]
+            answer.update()
+            self.render(answer)
+        self.assertEqual(answer.view.get_field_value("f", "name"), "Studio")
+        buttons = [op for op in self.render(answer).calls("operator") if op["args"].get("text") == "Go"]
+        self.assertFalse(buttons[0]["enabled"])  # a button waits for the whole answer
+        answer.streaming = False
+        answer.update()
+        buttons = [op for op in self.render(answer).calls("operator") if op["args"].get("text") == "Go"]
+        self.assertTrue(buttons[0]["enabled"])
+        self.assertEqual(answer.view.get_field_value("f", "name"), "Studio")
 
     def test_binding_and_set_action_update_each_other(self) -> None:
         answer = self.answer(
@@ -270,7 +305,7 @@ class ExtensionTest(unittest.TestCase):
             'root = Stack([a, b, c, d])\na = Prop("scene.render.use_denoise", "Denoise")\n'
             'b = Prop("objects[\'Key\'].energy", "Key")\nc = SceneObject("Teapot")\nd = OperatorButton("wm.quit_blender")'
         )
-        found = {p["statementId"]: p["message"] for p in self.engine.problems(answer)}
+        found = {p["statementId"]: p["message"] for p in self.checks.problems(answer)}
         self.assertEqual(sorted(found), ["a", "c", "d"])  # b resolves to objects['Key'].data.energy
         self.assertIn("use_denoise", found["a"])
 
@@ -283,7 +318,7 @@ class ExtensionTest(unittest.TestCase):
             'b = Button("Fix", Action([@Run(m)]))\nheavy = Query("heaviest_objects", {limit: 3}, {rows: []})\n'
             'ok = Table([Col("Object", heavy.rows.name)])'
         )
-        found = {p["statementId"]: p["message"] for p in self.engine.problems(answer)}
+        found = {p["statementId"]: p["message"] for p in self.checks.problems(answer)}
         self.assertEqual(sorted(found), ["m", "q"])  # heavy names a real tool
         self.assertIn("heaviest_objects", found["q"])  # the message lists the tools that exist
         self.assertIn("levels_viewport", found["m"])
@@ -295,7 +330,7 @@ class ExtensionTest(unittest.TestCase):
             's = Slider("frames", "discrete", 24, 360, 12, [120], null, null, $frames)\n'
             't = TextContent("Over " + $frames[0] + " frames, lens " + $lens[0] + ", not \\"$x[0]\\"")'
         )
-        found = {p["statementId"]: p["message"] for p in self.engine.problems(answer)}
+        found = {p["statementId"]: p["message"] for p in self.checks.problems(answer)}
         self.assertEqual(sorted(found), ["$frames"])  # $lens is a list; text inside a string is not code
         self.assertIn("[120]", found["$frames"])
 
@@ -311,9 +346,29 @@ class ExtensionTest(unittest.TestCase):
             self.settle(answer)
             with self.subTest(recording=path.name):
                 self.assertEqual(
-                    [p for p in self.engine.problems(answer) if p["code"] in {"state-shape", "blender-tool"}],
+                    [p for p in self.checks.problems(answer) if p["code"] in {"state-shape", "blender-tool"}],
                     [],
                 )
+
+    def test_answers_cannot_reach_file_paths(self) -> None:
+        answer = self.answer(
+            'root = Stack([p, o])\np = Prop("render.filepath", "Output")\n'
+            'o = OperatorButton("render.render", "Render", null, {write_still: true, animation: true})\n'
+            'm = Mutation("set_property", {path: "render.filepath", value: "C:/out.png"})'
+        )
+        found = {p["statementId"]: p["message"] for p in self.checks.problems(answer)}
+        self.assertIn("file path", found["p"])
+        self.assertIn("file path", found["m"])
+        layout = self.render(answer)
+        alerts = [leaf["args"].get("text", "") for leaf in layout.walk() if leaf["alert"]]
+        self.assertTrue(any("write_still" in a for a in alerts))
+        self.assertTrue(any("animation" in a for a in alerts))
+
+    def test_an_action_blender_lang_does_not_run_is_shown_not_dropped(self) -> None:
+        answer = self.answer('root = Stack([t])\nt = TextContent("Hi")')
+        self.session.SESSION.on_action(answer, {"type": "Teleport", "params": {}})
+        self.assertIn("Teleport", answer.notice)
+        self.assertIn("Teleport", " ".join(self.render_panel(answer)))
 
     # ─── model service ─────────────────────────────────────────────────────
 

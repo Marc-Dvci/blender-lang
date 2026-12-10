@@ -30,9 +30,10 @@ def _details(layout: bpy.types.UILayout, answer: Answer) -> None:
     errors = answer.errors()
     if errors and not answer.streaming:
         parts.append(f"{len(errors)} error{'s' if len(errors) > 1 else ''}")
-    fixed = sum(len(r["problems"]) for r in answer.repairs)
-    if fixed:
-        parts.append(f"{fixed} fixed in edit mode")
+    sent = sum(len(r["problems"]) for r in answer.repairs)
+    if sent:
+        left = len(answer.repairs[-1].get("left") or [])
+        parts.append(f"{sent - left} fixed in edit mode" + (f", {left} left" if left else ""))
     row.label(text=" · ".join(parts), icon="INFO")
     op = row.operator("blender_lang.view_source", text="", icon="TEXT", emboss=False)
     op.answer_id = answer.id
@@ -82,6 +83,8 @@ def draw_answer(layout: bpy.types.UILayout, answer: Answer, width: float, show_d
         row = layout.row()
         row.alert = True
         text.label(row, answer.error, width, icon="ERROR")
+    if answer.notice:
+        text.label(layout.row(), answer.notice, width, icon="INFO")
     if show_details and not answer.streaming:
         _details(layout, answer)
 

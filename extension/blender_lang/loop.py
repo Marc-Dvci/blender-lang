@@ -53,6 +53,12 @@ def remove_tick_hook(fn: Callable[[], bool]) -> None:
 
 
 def _next_interval(loop: asyncio.AbstractEventLoop, hooks_busy: bool) -> float:
+    """How soon to step again: at once when callbacks are ready, in time for the next timer, else idle.
+
+    CPython's event loop keeps ready callbacks in ``_ready`` and timers in ``_scheduled``; asyncio has no
+    public way to ask. A test runs this on every Blender version CI covers, so a change in a future Python
+    shows up as a failure there, and until then the timer only falls back to the idle interval.
+    """
     if hooks_busy or getattr(loop, "_ready", None):
         return _BUSY_INTERVAL
     scheduled = getattr(loop, "_scheduled", None)

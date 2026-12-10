@@ -113,6 +113,8 @@ def _resolve_root(path: str, context: bpy.types.Context) -> tuple[Any, str]:
     return owner, rest
 
 
+FILE_SUBTYPES = {"FILE_PATH", "DIR_PATH", "FILE_NAME", "BYTE_STRING"}
+
 _OBJECT_DATA = re.compile(r"""^(objects\[(['"]).+?\2\])\.(?!data\.)""")
 _DATA_COLLECTION = re.compile(r"""^((?:lights|cameras|meshes)\[(['"]).+?\2\])\.data\.""")
 
@@ -166,6 +168,9 @@ def _resolve(normalized: str, path: str, context: bpy.types.Context | None) -> B
     rna = owner.bl_rna.properties[prop]
     if rna.type in {"POINTER", "COLLECTION"}:
         raise PathError(f"'{prop}' is a {rna.type.lower()}, not a value")
+    # An answer never reaches the file system: no output path, image path or folder.
+    if rna.type == "STRING" and getattr(rna, "subtype", "") in FILE_SUBTYPES:
+        raise PathError(f"'{prop}' is a file path; answers may not set file paths")
     if index >= 0 and index >= max(getattr(rna, "array_length", 0), 0):
         raise PathError(f"'{prop}' has no index {index}")
     return Binding(owner=owner, prop=prop, index=index, path=path)

@@ -17,8 +17,9 @@ from .. import icons
 from ..context import DrawContext
 from ..draw import component
 
-# Operators an answer may put on a button. Each one acts on the selection or the view, is undoable
-# or harmless, and needs no file path.
+# The 24 operators an answer may put on a button: shading, origins and transforms, modifiers, selection and
+# visibility, the view and the camera, playback, rendering into Blender's own image window, and new primitives,
+# lights and cameras. Options that would write files are refused (FILE_OPTIONS).
 OPERATORS: dict[str, str] = {
     "object.shade_smooth": "SHADING_SOLID",
     "object.shade_flat": "SHADING_SOLID",
@@ -47,6 +48,10 @@ OPERATORS: dict[str, str] = {
 }
 
 
+# Options that would make an allowed operator write files (render.render(write_still=True, animation=True)).
+FILE_OPTIONS = {"filepath", "directory", "filename", "files", "write_still", "animation"}
+
+
 def _error(ctx: DrawContext, message: str) -> None:
     if ctx.streaming:
         return
@@ -55,6 +60,7 @@ def _error(ctx: DrawContext, message: str) -> None:
     row.label(text=message, icon="ERROR")
 
 
+# Scene properties work while the answer streams: they are the scene's own fields, like Blender's editors.
 @component("Prop")
 def prop(ctx: DrawContext, p: dict[str, Any]) -> None:
     path = str(p.get("path") or "")
@@ -67,7 +73,6 @@ def prop(ctx: DrawContext, p: dict[str, Any]) -> None:
         return
     label = str(p.get("label") or binding.label)
     row = ctx.layout.row()
-    row.enabled = not ctx.streaming
     options: dict[str, Any] = {"text": label, "slider": bool(p.get("slider"))}
     if binding.index >= 0:
         options["index"] = binding.index
@@ -88,7 +93,6 @@ def color_wheel(ctx: DrawContext, p: dict[str, Any]) -> None:
         _error(ctx, f"{path} is not a colour")
         return
     col = ctx.layout.column(align=True)
-    col.enabled = not ctx.streaming
     col.label(text=str(p.get("label") or binding.label))
     col.template_color_picker(binding.owner, binding.prop, value_slider=True)
     col.prop(binding.owner, binding.prop, text="")
@@ -120,7 +124,6 @@ def material_inputs(ctx: DrawContext, p: dict[str, Any]) -> None:
         _error(ctx, "The material has no Principled BSDF")
         return
     col = ctx.layout.column()
-    col.enabled = not ctx.streaming
     col.label(text=f"{material.name} · {node.name}", icon="NODE_MATERIAL")
     col.template_node_inputs(node)
 
@@ -156,6 +159,9 @@ def operator_button(ctx: DrawContext, p: dict[str, Any]) -> None:
     icon = icons.icon(p.get("icon")) if p.get("icon") else OPERATORS[idname]
     op = row.operator(idname, text=str(p.get("label") or ""), icon=icon)
     for key, value in (p.get("props") or {}).items():
+        if key in FILE_OPTIONS:
+            _error(ctx, f"{idname}: '{key}' would write files; answers may not set it")
+            continue
         try:
             setattr(op, key, value)
         except (AttributeError, TypeError, ValueError):

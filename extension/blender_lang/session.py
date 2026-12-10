@@ -204,23 +204,35 @@ class Session:
         self, answer: Answer, messages: list[dict[str, str]], recording: list[tuple[float, str]]
     ) -> None:
         started = time.perf_counter()
+        stream: llm.Stream | None = None
+
+        def stopped() -> bool:
+            # After Stop, text already on its way from the network thread is dropped, and the answer stays as it was.
+            return stream is not None and stream.cancelled
 
         def on_delta(text: str) -> None:
+            if stopped():
+                return
             recording.append((time.perf_counter() - started, text))
             answer.text += text
             answer.mark_dirty()
 
         def on_done(stats: llm.StreamStats) -> None:
+            if stopped():
+                return
             if answer.stats is None:
                 answer.stats = stats
             self._finish(answer)
 
         def on_error(message: str) -> None:
+            if stopped():
+                return
             answer.error = message
             self._finish(answer)
 
-        answer.stream = llm.Stream(preferences.get().endpoint(), messages, on_delta, on_done, on_error)
-        answer.stream.start()
+        stream = llm.Stream(preferences.get().endpoint(), messages, on_delta, on_done, on_error)
+        answer.stream = stream
+        stream.start()
 
     def _finish(self, answer: Answer) -> None:
         answer.streaming = False
@@ -314,7 +326,13 @@ class Session:
                 context["form"] = event["formState"]
             self.ask(str(message), context or None)
         elif kind == "open_url" and params.get("url"):
-            bpy.ops.wm.url_open(url=str(params["url"]))
+            url = str(params["url"])
+            if url.lower().startswith(("https://", "http://")):
+                open_in_browser(url)
+            else:
+                # A file or an app link from an answer is never handed to the system.
+                answer.notice = "Blender Lang opens only web links (http or https)."
+                answer.mark_dirty()
         elif kind == "SelectObjects":
             names = params.get("names") or []
             from .scene import tools
@@ -330,6 +348,11 @@ class Session:
             # Never drop an action in silence: the panel says what was asked for.
             answer.notice = f"This answer asked for '{kind}', which Blender Lang does not run."
             answer.mark_dirty()
+
+
+def open_in_browser(url: str) -> None:
+    """Hand a web link to the system's browser (the one place an answer reaches outside Blender)."""
+    bpy.ops.wm.url_open(url=url)
 
 
 def _in_view3d(fn: Callable[[], Any]) -> None:

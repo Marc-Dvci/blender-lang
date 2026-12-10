@@ -121,6 +121,8 @@ class Stream:
             if not self._cancel.is_set():
                 loop.call_soon_threadsafe(self._on_error, f"{type(error).__name__}: {error}")
             return
+        if self._cancel.is_set():
+            return
         self.stats.finished = time.perf_counter()
         loop.call_soon_threadsafe(self._on_done, self.stats)
 

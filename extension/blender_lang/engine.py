@@ -1,8 +1,7 @@
 """The adapter between the panel and ``openui_lang``: library, prompt, runtime, state and actions.
 
-It imports nothing from ``bpy``: what only Blender can check about an answer lives in ``checks``, and everything
-about the language stays in ``openui_lang`` (a Python port of OpenUI's lang-core that passes the official
-conformance suite).
+What only Blender can check about an answer lives in ``checks``, and everything about the language stays in
+``openui_lang`` (a Python port of OpenUI's lang-core that passes the official conformance suite).
 """
 
 from __future__ import annotations

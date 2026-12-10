@@ -387,6 +387,23 @@ class ExtensionTest(unittest.TestCase):
         self.assertTrue(any("write_still" in a for a in alerts))
         self.assertTrue(any("animation" in a for a in alerts))
 
+    def test_an_answer_opens_only_web_links(self) -> None:
+        # The system's browser is replaced for the test, so nothing is ever opened for real.
+        opened: list[str] = []
+        real = self.session.open_in_browser
+        self.session.open_in_browser = opened.append
+        self.addCleanup(setattr, self.session, "open_in_browser", real)
+        answer = self.answer('root = Stack([t])\nt = TextContent("Hi")')
+        for url in ("file:///C:/Windows/notepad.exe", "ms-settings:privacy", "javascript:alert(1)"):
+            answer.notice = None
+            self.session.SESSION.on_action(answer, {"type": "open_url", "params": {"url": url}})
+            self.assertIn("only web links", answer.notice or "", url)
+        self.assertEqual(opened, [])
+        self.session.SESSION.on_action(
+            answer, {"type": "open_url", "params": {"url": "https://docs.blender.org"}}
+        )
+        self.assertEqual(opened, ["https://docs.blender.org"])
+
     def test_an_action_blender_lang_does_not_run_is_shown_not_dropped(self) -> None:
         answer = self.answer('root = Stack([t])\nt = TextContent("Hi")')
         self.session.SESSION.on_action(answer, {"type": "Teleport", "params": {}})
@@ -420,6 +437,56 @@ class ExtensionTest(unittest.TestCase):
         self.assertFalse(preferences.needs_key())
         prefs.base_url = "https://api.openai.com/v1"
         self.assertTrue(preferences.needs_key())
+
+    def test_stop_drops_the_text_still_on_its_way_and_keeps_the_answer_out_of_the_history(self) -> None:
+        import http.server
+        import threading
+
+        release = threading.Event()
+
+        def event(text: str) -> bytes:
+            return b"data: " + json.dumps({"choices": [{"delta": {"content": text}}]}).encode() + b"\n\n"
+
+        class Slow(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802 - the http.server hook
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                self.wfile.write(event("root = Stack([t])\n"))
+                self.wfile.flush()
+                release.wait(5)
+                for text in ('t = TextContent("late")\n', "x = 1\n"):
+                    self.wfile.write(event(text))
+                    self.wfile.flush()
+                self.wfile.write(b"data: [DONE]\n\n")
+
+            def log_message(self, *args: Any) -> None:
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Slow)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        prefs = self.keep_preferences()
+        prefs.provider = "OPENAI"
+        prefs.base_url = f"http://127.0.0.1:{server.server_address[1]}/v1"
+        prefs.api_key = ""
+        event_loop = self.loop.get_loop()
+
+        answer = self.session.SESSION.ask("Make the mug blue")
+        deadline = time.monotonic() + 5
+        while not answer.text and time.monotonic() < deadline:
+            event_loop.run_until_complete(asyncio.sleep(0.02))
+        self.assertEqual(answer.text, "root = Stack([t])\n")
+        self.session.SESSION.stop()
+        release.set()
+        answer.stream._thread.join(5)
+        event_loop.run_until_complete(asyncio.sleep(0.1))
+        self.assertEqual(answer.text, "root = Stack([t])\n")
+        self.assertEqual(answer.error, "Stopped")
+        self.assertFalse(answer.streaming)
+        self.assertEqual(self.session.SESSION.prompt_history, [])
 
     def test_a_refused_key_reads_as_one_sentence_not_json(self) -> None:
         llm = module("llm")

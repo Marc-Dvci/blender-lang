@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 import bpy
 
 from openui_lang.parser.lexer import tokenize
-from openui_lang.parser.parser import Parser, create_parser
+from openui_lang.parser.parser import Parser, _preprocess, create_parser
 from openui_lang.parser.tokens import T
 
 from . import engine
@@ -137,7 +137,8 @@ def state_problems(program: str) -> list[Problem]:
 
 def _state_problems(program: str, parsed: dict[str, Any]) -> list[Problem]:
     declared = parsed["stateDeclarations"]
-    tokens = tokenize(program)
+    # The same text the parser reads: fences and comments removed first, so a comment is never read as code.
+    tokens = tokenize(_preprocess(program))
     indexed = dict.fromkeys(
         str(tok.v)
         for tok, after in zip(tokens, tokens[1:], strict=False)

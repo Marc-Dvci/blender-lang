@@ -7,6 +7,7 @@ API key; any live answer can be saved the same way.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from collections.abc import Callable
@@ -103,10 +104,13 @@ def play_chunks(
     on_delta: Callable[[str], None],
     on_done: Callable[[], None],
     speed: float = 1.0,
-) -> None:
-    """Schedule every chunk at its recorded time on the extension's loop, then ``on_done``."""
+) -> list[asyncio.TimerHandle]:
+    """Schedule every chunk at its recorded time on the extension's loop, then ``on_done``.
+
+    Returns the scheduled calls, so Stop and Clear can cancel what has not played yet.
+    """
     event_loop = loop.get_loop()
-    for at, text in chunks:
-        event_loop.call_later(at / speed, on_delta, text)
+    handles = [event_loop.call_later(at / speed, on_delta, text) for at, text in chunks]
     end = chunks[-1][0] if chunks else 0.0
-    event_loop.call_later(end / speed + 0.01, on_done)
+    handles.append(event_loop.call_later(end / speed + 0.01, on_done))
+    return handles

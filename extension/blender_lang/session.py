@@ -54,6 +54,7 @@ class Answer:
     tree: Any = None
     view: Any = None
     stream: llm.Stream | None = None
+    replay_timers: list[Any] = field(default_factory=list)  # the chunks of a replay not played yet
     request: str = ""  # what was sent with the question (scene context included), reused by repairs
     recording: list[tuple[float, str]] = field(default_factory=list)
     repairs: list[dict[str, Any]] = field(default_factory=list)
@@ -164,8 +165,7 @@ class Session:
 
     def clear(self) -> None:
         for answer in self.answers:
-            if answer.stream is not None:
-                answer.stream.cancel()
+            _halt(answer)
             fields.release(answer.id)
             engine.dispose(answer)
         self.answers.clear()
@@ -244,6 +244,9 @@ class Session:
         if found and len(answer.repairs) < MAX_REPAIRS:
             self._repair(answer, found)
             return
+        if answer.error is not None:
+            # A failed or stopped answer is not part of the conversation the model sees next.
+            return
         self.prompt_history.append({"role": "user", "content": answer.prompt})
         self.prompt_history.append({"role": "assistant", "content": answer.program})
 
@@ -298,15 +301,18 @@ class Session:
             answer.base_program = answer.program
             answer.text = ""
             answer.streaming = True
-            replay.play_chunks(repair["chunks"], on_delta, lambda: play_repair(index + 1), speed)
+            answer.replay_timers = replay.play_chunks(
+                repair["chunks"], on_delta, lambda: play_repair(index + 1), speed
+            )
 
-        replay.play_chunks(recording.chunks, on_delta, lambda: play_repair(0), speed)
+        answer.replay_timers = replay.play_chunks(recording.chunks, on_delta, lambda: play_repair(0), speed)
         return answer
 
     def stop(self) -> None:
+        """Stop every answer still arriving, from the network or from a recording."""
         for answer in self.answers:
-            if answer.streaming and answer.stream is not None:
-                answer.stream.cancel()
+            if answer.streaming:
+                _halt(answer)
                 answer.streaming = False
                 answer.error = "Stopped"
                 answer.mark_dirty()
@@ -348,6 +354,15 @@ class Session:
             # Never drop an action in silence: the panel says what was asked for.
             answer.notice = f"This answer asked for '{kind}', which Blender Lang does not run."
             answer.mark_dirty()
+
+
+def _halt(answer: Answer) -> None:
+    """Cancel what is still on its way to an answer: its network stream and the chunks of a replay."""
+    if answer.stream is not None:
+        answer.stream.cancel()
+    for timer in answer.replay_timers:
+        timer.cancel()
+    answer.replay_timers = []
 
 
 def open_in_browser(url: str) -> None:

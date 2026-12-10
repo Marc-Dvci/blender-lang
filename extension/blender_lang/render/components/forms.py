@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import re
 from typing import Any
 
@@ -14,6 +15,17 @@ from ..draw import component, draw_value
 from . import common
 
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _is_date(text: str) -> bool:
+    """A real calendar day written YYYY-MM-DD: 2026-02-30 and 2026-99-99 are not."""
+    if not _DATE.match(text):
+        return False
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
 
 
 def _register(ctx: DrawContext, name: str, rules: Any, state: engine.StateField) -> None:
@@ -129,7 +141,7 @@ def date_picker(ctx: DrawContext, p: dict[str, Any]) -> None:
         ctx.field(col, spec, state, **options)
     value = state.value
     texts = list(value.values()) if isinstance(value, dict) else [value]
-    if any(isinstance(t, str) and t and not _DATE.match(t) for t in texts):
+    if any(isinstance(t, str) and t and not _is_date(t) for t in texts):
         warn = col.row()
         warn.alert = True
         warn.label(text="Use YYYY-MM-DD", icon="ERROR")

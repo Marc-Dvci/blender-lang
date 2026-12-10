@@ -304,6 +304,18 @@ class ExtensionTest(unittest.TestCase):
         self.assertIn(("f", "name"), answer.field_errors)
         self.assertEqual(len(self.session.SESSION.answers), 1)
 
+    def test_a_date_field_accepts_only_real_calendar_days(self) -> None:
+        for value, warned in (
+            ("2026-02-28", False),
+            ("2026-02-30", True),
+            ("2026-99-99", True),
+            ("soon", True),
+        ):
+            answer = self.answer(
+                f'root = Stack([d])\n$when = "{value}"\nd = DatePicker("when", "single", null, $when)'
+            )
+            self.assertEqual("Use YYYY-MM-DD" in self.render(answer).texts(), warned, value)
+
     def test_custom_action_selects_objects(self) -> None:
         answer = self.answer('root = Stack([b])\nb = Button("Pick the table", @SelectObjects(["Table"]))')
         self.render(answer)
@@ -356,6 +368,12 @@ class ExtensionTest(unittest.TestCase):
         found = {p["statementId"]: p["message"] for p in self.checks.problems(answer)}
         self.assertEqual(sorted(found), ["$frames"])  # $lens is a list; text inside a string is not code
         self.assertIn("[120]", found["$frames"])
+        # Nor is a comment: a repair is never asked for what only a comment mentions.
+        commented = self.answer(
+            "root = Stack([t])\n$frames = 120\n# read $frames[0] once the slider moves\n"
+            't = TextContent("Turntable") // not $frames[0] yet'
+        )
+        self.assertEqual(self.checks.problems(commented), [])
 
     def test_the_recorded_answers_have_no_problem_left_to_repair(self) -> None:
         replay = module("replay")
@@ -456,10 +474,13 @@ class ExtensionTest(unittest.TestCase):
                 self.wfile.write(event("root = Stack([t])\n"))
                 self.wfile.flush()
                 release.wait(5)
-                for text in ('t = TextContent("late")\n', "x = 1\n"):
-                    self.wfile.write(event(text))
-                    self.wfile.flush()
-                self.wfile.write(b"data: [DONE]\n\n")
+                try:
+                    for text in ('t = TextContent("late")\n', "x = 1\n"):
+                        self.wfile.write(event(text))
+                        self.wfile.flush()
+                    self.wfile.write(b"data: [DONE]\n\n")
+                except ConnectionError:
+                    pass  # Blender Lang closed the connection after Stop, as it should
 
             def log_message(self, *args: Any) -> None:
                 pass
@@ -485,6 +506,61 @@ class ExtensionTest(unittest.TestCase):
         event_loop.run_until_complete(asyncio.sleep(0.1))
         self.assertEqual(answer.text, "root = Stack([t])\n")
         self.assertEqual(answer.error, "Stopped")
+        self.assertFalse(answer.streaming)
+        self.assertEqual(self.session.SESSION.prompt_history, [])
+
+    def test_stop_and_clear_also_end_a_recorded_answer(self) -> None:
+        replay = module("replay")
+        recording = replay.Recording(
+            prompt="hello", chunks=[(0.0, "root = Stack([t])\n"), (0.3, 't = TextContent("late")')]
+        )
+        event_loop = self.loop.get_loop()
+        answer = self.session.SESSION.replay(recording)
+        event_loop.run_until_complete(asyncio.sleep(0.05))
+        self.assertTrue(answer.streaming)
+        self.session.SESSION.stop()
+        event_loop.run_until_complete(asyncio.sleep(0.4))
+        self.assertEqual(answer.text, "root = Stack([t])\n")
+        self.assertEqual(answer.error, "Stopped")
+        self.assertFalse(answer.streaming)
+
+        cleared = self.session.SESSION.replay(recording)
+        event_loop.run_until_complete(asyncio.sleep(0.05))
+        self.session.SESSION.clear()
+        event_loop.run_until_complete(asyncio.sleep(0.4))
+        self.assertEqual(cleared.text, "root = Stack([t])\n")
+        self.assertEqual(self.session.SESSION.answers, [])
+
+    def test_a_failed_answer_stays_out_of_the_conversation(self) -> None:
+        import http.server
+        import threading
+
+        class Refuse(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802 - the http.server hook
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                body = b'{"error": {"message": "No key provided."}}'
+                self.send_response(401)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args: Any) -> None:
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Refuse)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        prefs = self.keep_preferences()
+        prefs.provider = "OPENAI"
+        prefs.base_url = f"http://127.0.0.1:{server.server_address[1]}/v1"
+        prefs.api_key = ""
+        event_loop = self.loop.get_loop()
+        answer = self.session.SESSION.ask("Make the mug blue")
+        answer.stream._thread.join(5)
+        event_loop.run_until_complete(asyncio.sleep(0.1))
+        self.assertIn("No key provided.", answer.error or "")
         self.assertFalse(answer.streaming)
         self.assertEqual(self.session.SESSION.prompt_history, [])
 

@@ -5,10 +5,21 @@
 ![Blender](https://img.shields.io/badge/Blender-4.2_LTS_to_5.2-e87d0d)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+**Drag a slider before the answer finishes. Then take the controls to another object.** Blender Lang
+renders OpenUI Lang in the 3D Viewport sidebar. Watch Roughness stay at 0.210 as the panel gains a
+Metallic slider. Select the sculpt, give it a metal surface and undo. The mug keeps its blue glaze.
+
+<img src="docs/pin.gif" width="860" alt="The glaze answer streams into Blender. A pinned control changes the mug during playback. Metallic arrives, the controls follow the sculpt, and Undo restores the clay. The mug still has Roughness 0.210.">
+
+This 13.5-second capture runs the installed extension in Blender 5.2. A script drives the real material
+sockets, selection and Undo during recorded playback. [Still image of the pinned panel](docs/pinned-material.png).
+
+[**Download the Blender extension**](https://github.com/Marc-Dvci/blender-lang/releases/download/v1.1.0/blender_lang-1.1.0.zip) · [Try the studio offline](#run-it) · [Native tests](#evidence) · [Developer guide](docs/adoption.md)
+
 <p align="center">
   <a href="https://youtu.be/mznGFhJC00s"><img src="docs/film.png" width="860" alt="The Blender Lang demo film: a question streams into Blender's sidebar as a native panel bound to the mug's material, a scene query fills a table and a chart, a turntable answer repairs itself in OpenUI's edit mode, then the conformance and streaming figures. Play button: watch it on YouTube."></a>
 </p>
-<p align="center"><a href="https://youtu.be/mznGFhJC00s">Watch the demo film</a> (1 min 52 s)</p>
+<p align="center"><a href="https://youtu.be/mznGFhJC00s">Watch the version 1.0 demo film</a> (1 min 52 s)</p>
 
 **Blender Lang is an OpenUI renderer for Blender: a model's answer, written in OpenUI Lang, streams into the 3D
 Viewport's sidebar as native Blender panels whose sliders, fields and buttons act on the open scene.**
@@ -16,36 +27,43 @@ Viewport's sidebar as native Blender panels whose sliders, fields and buttons ac
 [Film](https://youtu.be/mznGFhJC00s) · [Run it](#run-it) · [For judges](#for-judges) · [How it works](#how-it-works) · [Evidence](#evidence) ·
 [Components](#every-component-drawn-in-blender) · [Safety](#what-an-answer-can-and-cannot-do)
 
+<details><summary>Original glaze example from version 1.0</summary>
+
 <p align="center">
   <img src="docs/glaze.gif" width="860" alt="In Blender, the question 'Make the mug glossy blue ceramic' streams into the sidebar as a native panel: a material preview, a colour wheel and roughness, clear coat and IOR sliders bound to the mug's material. Apply turns the mug blue, the roughness slider changes its gloss, and Ctrl+Z puts it back.">
 </p>
+</details>
 
 | | |
 |---|---|
-| Track | Renderer (Firestarter): a stack with no OpenUI renderer until now |
+| Track | Renderer (Firestarter) for the native Blender Python API |
 | Built with | OpenUI Lang 1.1, a Python port of `@openuidev/lang-core` 1.3.0, Blender's Python API (`bpy`) |
 | Spec coverage | 59/59 program and 12/12 interaction conformance cases; all 82 components of OpenUI's default library, plus 6 Blender ones |
-| Streaming | after every chunk: the pending statement re-parsed, the whole answer evaluated and the panel's draw code run: median 3.52 ms on Blender 5.2.1 LTS, 3.26 ms on 4.2.23 LTS |
+| Streaming | The roughness control becomes editable during playback. [Timing report](tests/blender/streaming-report.json) for parsing, evaluation and recorded draw calls |
 | Runs on | Blender 4.2 LTS and later; in-Blender tests on 4.2.23 LTS and 5.2.1 LTS, in CI on Linux and in local runs on Windows; pure Python, nothing to install beyond Blender |
 
 > [!TIP]
-> No key needed to try it: install the extension, open the sidebar's **OpenUI** tab and pick **Replay a recorded
-> answer**. Recorded answers stream at the timing the model produced them.
+> In Object Mode, open **OpenUI** in the 3D Viewport sidebar. Choose **Try in a new demo scene**,
+> then **Try the glaze controls**. Drag Roughness while the answer arrives. Choose **Add Metallic (offline edit)**,
+> then **Pin to active material**
+> and switch between the mug and the sculpt. You can do all of this offline in version 1.1.
 
 ## For judges
 
 | Criterion | Where to look |
 |---|---|
-| **Spec coverage** | [`src/openui_lang`](src/openui_lang): the language core, ported module by module, passes the official fixtures unchanged ([`test_conformance.py`](tests/core/test_conformance.py), [`test_conformance_interactions.py`](tests/core/test_conformance_interactions.py)) and matches the TypeScript reference after every chunk on 978 cases ([`tests/differential`](tests/differential/test_reference_parity.py)). All 88 components draw in Blender's own UI: [`render/components`](extension/blender_lang/render/components), checked by [`test_every_library_component_has_a_native_draw_function`](tests/blender/test_extension.py#L102) |
-| **Streaming quality** | Immediate mode on both sides: the streaming parser keeps completed statements and re-parses only the one still arriving, and [`render/draw.py`](extension/blender_lang/render/draw.py) builds the panel from the latest tree on every redraw Blender makes, so no widget tree is diffed and no widget goes stale. The network runs on a thread ([`llm.py`](extension/blender_lang/llm.py#L72-L76)), OpenUI's async runtime on an asyncio loop stepped from `bpy.app.timers` ([`loop.py`](extension/blender_lang/loop.py#L55-L79)); the chunks that arrive within one step (1/60 s) are evaluated together, then the sidebar is redrawn. Fields, sliders and scene properties work while the answer streams, and what the user sets survives every re-parse ([`render/fields.py`](extension/blender_lang/render/fields.py#L150), [`test_a_field_works_while_the_answer_streams_and_keeps_its_value`](tests/blender/test_extension.py#L221)); buttons that run an action plan wait for the whole answer, since a plan can name statements still to come |
-| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), runs the language core for the panel (library, prompt, runtime, state and actions); what only Blender can check about an answer is in [`checks.py`](extension/blender_lang/checks.py). The core is type-checked by mypy in strict mode ([`pyproject.toml`](pyproject.toml)), everything is linted and formatted with ruff, and CI runs 378 tests (376 core and conformance, 2 differential) and 33 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
+| **Spec coverage** | [`src/openui_lang`](src/openui_lang): the language core, ported module by module, passes the official fixtures unchanged ([`test_conformance.py`](tests/core/test_conformance.py), [`test_conformance_interactions.py`](tests/core/test_conformance_interactions.py)) and matches the TypeScript reference after every chunk on 978 cases ([`tests/differential`](tests/differential/test_reference_parity.py)). All 88 components draw in Blender's own UI: [`render/components`](extension/blender_lang/render/components), checked by [`test_every_library_component_has_a_native_draw_function`](tests/blender/test_extension.py) |
+| **Streaming quality** | Immediate mode on both sides: the streaming parser keeps completed statements and re-parses only the one still arriving, and [`render/draw.py`](extension/blender_lang/render/draw.py) builds the panel from the latest tree on every redraw Blender makes, so no widget tree is diffed and no widget goes stale. The network runs on a thread ([`llm.py`](extension/blender_lang/llm.py)), OpenUI's async runtime on an asyncio loop stepped from `bpy.app.timers` ([`loop.py`](extension/blender_lang/loop.py)); the chunks that arrive within one step (1/60 s) are evaluated together, then the sidebar is redrawn. Fields, sliders and scene properties work while the answer streams, and what the user sets survives every re-parse ([`render/fields.py`](extension/blender_lang/render/fields.py), [`test_a_field_works_while_the_answer_streams_and_keeps_its_value`](tests/blender/test_extension.py)); buttons that run an action plan wait for the whole answer, since a plan can name statements still to come |
+| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), runs the language core for the panel (library, prompt, runtime, state and actions); what only Blender can check about an answer is in [`checks.py`](extension/blender_lang/checks.py). The core is type-checked by mypy in strict mode ([`pyproject.toml`](pyproject.toml)), everything is linted and formatted with ruff, and CI runs 378 tests (376 core and conformance, 2 differential) and 38 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
 
 ## See it work
+
+The film and the glaze, render and turntable clips show version 1.0. The pinned panel above and the steps below use version 1.1.
 
 | Why is this scene slow? | Make a turntable of the mug |
 |---|---|
 | <img src="docs/slow-render.gif" width="300" alt="The sidebar streams KPI tiles, a table and a bar chart of the heaviest meshes, filled by a live scene query. Decimate drops the sculpt from 503,808 to 87,537 faces in the same table, and the denoise button drops the samples from 4096 to 256."> | <img src="docs/turntable.gif" width="520" alt="A turntable form streams in. The answer declared its sliders as single numbers; the panel shows Fixing 4 while edit mode rewrites those four statements. The sliders for frames, radius, height and lens move, Build turntable adds a camera on an orbit, and the viewport plays the orbit through the new camera."> |
-| A [`Query`](extension/blender_lang/scene/tools.py) reads the scene into a table and a chart; each fix is a `Mutation` and one undo step | Self-repair in edit mode fixes the sliders' state; sliders write OpenUI state through native Blender properties; the button runs `make_turntable` |
+| A [`Query`](extension/blender_lang/scene/tools.py) reads the scene into a table and a chart; each fix is a `Mutation` with undo support | Self-repair in edit mode fixes the sliders' state; sliders write OpenUI state through native Blender properties; the button runs `make_turntable` |
 
 ## Why Blender
 
@@ -71,7 +89,7 @@ of the same calls.
 3. **Controls act on the scene.** `Prop` and `ColorWheel` draw the same field Blender's own editors draw for that
    property. Forms, sliders and `$bindings` are native properties whose getters and setters read and write OpenUI's
    state store, so the store stays the single source of truth. Buttons run OpenUI action plans; `@Run` calls the
-   scene tools in [`scene/tools.py`](extension/blender_lang/scene/tools.py), each one an undo step.
+   scene tools in [`scene/tools.py`](extension/blender_lang/scene/tools.py), with Blender undo support.
 4. **A finished answer is checked, then repaired.** [`checks.problems`](extension/blender_lang/checks.py)
    collects OpenUI's parse and runtime errors and what only Blender can check: a bound path that does not resolve,
    a material or object that does not exist, an operator outside the allowlist, a `Query` or `Mutation` naming a tool
@@ -109,7 +127,7 @@ of the same calls.
 Three components take the nearest form Blender's widget set offers: `DatePicker` is a text field checked as a
 real YYYY-MM-DD day, `SwitchGroup` draws as check boxes, and `Modal` as a box in the panel. The full program is
 [`examples/gallery.oui`](extension/blender_lang/examples/gallery.oui); the test
-[`test_gallery_of_all_components_draws_natively`](tests/blender/test_extension.py#L117) draws it in Blender.
+[`test_gallery_of_all_components_draws_natively`](tests/blender/test_extension.py) draws it in Blender.
 
 ## What an answer can and cannot do
 
@@ -122,7 +140,7 @@ real YYYY-MM-DD day, `SwitchGroup` draws as check boxes, and `Modal` as a box in
   the view and the camera, playback, rendering into Blender's own image window, and new primitives, lights and
   cameras. Options that would write files (`filepath`, `write_still`, `animation`...) are refused
   ([`render/components/blender.py`](extension/blender_lang/render/components/blender.py)).
-- **Scene changes are undo steps.** Buttons run inside an operator with `UNDO`, each scene tool pushes its own step,
+- **Editing the scene.** Automatic queries have access only to read tools. Changes use a separate mutation dispatcher. Buttons run inside an operator with `UNDO`. Scene tools can push undo steps,
   and an allowed Blender operator keeps its own undo behaviour.
 - **No action is dropped in silence.** An action the panel does not run is named in the panel.
 - **Links open only on the web.** `@OpenUrl` opens `http` and `https` links; a file or app link from an answer is
@@ -132,7 +150,7 @@ real YYYY-MM-DD day, `SwitchGroup` draws as check boxes, and `Modal` as a box in
   a recorded answer, and Clear does the same. A stopped or failed answer is not sent back to the model with the next
   question.
 - **Nothing goes to a hosted model service without a key.** With no key set, a question shows where to add one
-  instead of calling the service (a model on this machine, such as Ollama, needs none) ([`test_asking_without_a_key_says_what_to_do_and_sends_nothing`](tests/blender/test_extension.py#L445)).
+  instead of calling the service (a model on this machine, such as Ollama, needs none) ([`test_asking_without_a_key_says_what_to_do_and_sends_nothing`](tests/blender/test_extension.py)).
 
 ## Evidence
 
@@ -141,13 +159,20 @@ real YYYY-MM-DD day, `SwitchGroup` draws as check boxes, and `Modal` as a box in
 | Official conformance fixtures: `spec/fixtures/1.0` of thesysdev/openui at commit `ac5a1fb` (9 Dec 2026), byte-identical to upstream with its numbering gaps; the language spec (version 1.1) names this suite as the one a client passes | 59/59 program cases (58 with an expected result, 1 validation case), 12/12 interaction cases (the 12 `interactions.json` files: 9 action and 3 state fixtures) | `pytest tests/core/test_conformance.py tests/core/test_conformance_interactions.py` |
 | lang-core's own tests, ported | 376 tests in `tests/core` pass: the conformance cases, 7/7 prompt-parity files and every lang-core unit test in scope | `pytest tests/core` |
 | Differential test against `@openuidev/lang-core` (Node) | 163 programs from the fixtures, docs and spec, each run whole, streamed in random chunks, and cut off mid-statement: 978 cases; 6,536 frames compared after every chunk; 0 mismatches, with both the fixture library and the default library | `npm ci --prefix tools/reference && pytest tests/differential` ([report](tests/differential/report-default.json)) |
-| In-Blender tests | 33 pass on Blender 4.2.23 LTS and 5.2.1 LTS | `python scripts/blender_tests.py --blender <path to blender>` |
-| Streaming cost | the 8,847-character gallery program streamed in 23-character chunks: 385 frames, each with the pending statement re-parsed, the answer evaluated and the panel's draw code run; median 3.52 ms (p95 7.45) on Blender 5.2.1 LTS, median 3.26 ms (p95 13.39) on 4.2.23 LTS, run headless (`blender -b`, which has no window, so the panel draws into a recorded layout) on Windows | same command ([report](tests/blender/streaming-report.json)) |
+| In-Blender tests | 38 pass on Blender 4.2.23 LTS and 5.2.1 LTS | `python scripts/blender_tests.py --blender <path to blender>` |
+| Native interactions | All 12 official cases run through Blender field properties and the action operator with the fixture library. Tests record layout calls and intercept outgoing events and tools | [Interaction test](tests/blender/test_extension.py) |
+| Streaming cost | 385 updates of 23 characters each, including the final shorter chunk. Background Blender on Windows measures parsing, evaluation and recorded layout calls. Display and input latency are outside this measurement | [Median and p95 for each build](tests/blender/streaming-report.json) |
 
-The four recorded answers in [`examples`](extension/blender_lang/examples) were produced by Alibaba Model Studio's
-`qwen3.8-flash` through
-the extension on the demo scene, with their chunk timings; replay plays them back through the same code path. The
-turntable answer declared its sliders as single numbers; it carries the edit-mode repair that rewrote those four
+A [factory startup check](tests/blender/factory.py) uses only the installed add-on. In two Windows runs,
+the roughness input was available in the evaluated tree at 2.62 s on Blender 4.2.23 and 2.64 s on Blender
+5.2.1, during a 4.72 s replay. The script changed the actual socket at that point. All four programs
+finished with the expected text and controls on both builds. To reproduce, enable the extension in a
+test profile and run `blender -b --factory-startup --python-exit-code 1 -P tests/blender/factory.py`.
+The script checks Blender data and program state. The moving and still images of the pinned panel come from separate Blender 5.2 window runs.
+
+I adapted four [recordings](extension/blender_lang/examples) from Alibaba Model Studio's qwen3.8-flash.
+The examples keep the recorded timing. I edited labels, query bindings and actions so the controls describe
+their effects, stay offline and read the current scene. The turntable answer declared its sliders as single numbers; it carries the edit-mode repair that rewrote those four
 statements, and replay streams that repair too.
 
 <details><summary>Claims and the tests that pin them</summary>
@@ -179,18 +204,25 @@ statements, and replay streams that repair too.
 
 ## Run it
 
-**Install** (Blender 4.2 or later): download `blender_lang-1.0.0.zip` from the
-[latest release](https://github.com/Marc-Dvci/blender-lang/releases/latest), then in Blender **Edit › Preferences ›
-Get Extensions › ▾ › Install from Disk**. Press <kbd>N</kbd> in the 3D Viewport and open the **OpenUI** tab.
+**Install the 1.1 build** with **Edit › Preferences › Get Extensions › ▾ › Install from Disk**.
+Use the [1.1.0 extension zip](https://github.com/Marc-Dvci/blender-lang/releases/download/v1.1.0/blender_lang-1.1.0.zip) or build it below.
+Press <kbd>N</kbd> in the 3D Viewport and open **OpenUI**.
 
-**Try it with no key:** open [`examples/studio.blend`](examples/studio.blend) (saved with Blender 5.2; for 4.2, build
-it with `blender -b --factory-startup -P scripts/build_demo_scene.py -- studio.blend`), select the mug and pick
-**Replay a recorded answer**. The menu lists the four recorded questions: *Make the mug glossy blue ceramic* and
-*Make a turntable of the mug* act on the mug; *Why is this scene slow to render? Help me fix it* and *Help me light
-this product shot* act on the whole scene.
+1. Choose **Try in a new demo scene** in Object Mode. This clears the conversation and adds a scene to the
+   current file. **Back to my scene** returns to the original. The studio remains available from Blender's scene
+   menu and will be included if you save the file.
+2. Choose **Try the glaze controls**. Drag Roughness, then **Add Metallic (offline edit)** and **Pin to active material**. Pick **Clay Sculpt** and
+   edit its surface. Switch back to **Mug** to see its earlier value. Only recognized Principled input names go
+   into preferences. The controls follow the active material and label shared data. Opening another file
+   locks the controls until you enable them. Linked sockets stay disabled.
+3. **Replay an example** loads a different panel. Try **Simplify and denoise** and compare the largest mesh,
+   samples and denoising with Blender. Use **Re-scan scene** after other edits. Undo refreshes the queries.
+   In the turntable example, wait for the slider repair and choose **Build turntable**.
+
+[Developer guide and component map](docs/adoption.md)
 
 To build the zip yourself instead of downloading it (Python 3.11 or later): `python scripts/build_extension.py --blender <path to blender>`
-writes `dist/blender_lang-1.0.0.zip`.
+writes `dist/blender_lang-1.1.0.zip`.
 
 **Connect a model** in **Edit › Preferences › Add-ons › Blender Lang** (Blender lists extensions with the add-ons).
 The extension asks for network access (to reach the model), files (to save and replay recordings) and the clipboard:
@@ -209,7 +241,7 @@ python -m venv .venv
 pip install -e ".[dev]"
 npm ci --prefix tools/reference   # the TypeScript reference, for the differential test
 pytest                          # core, conformance and differential tests
-python scripts/build_extension.py --blender /path/to/blender   # dist/blender_lang-1.0.0.zip
+python scripts/build_extension.py --blender /path/to/blender   # dist/blender_lang-1.1.0.zip
 python scripts/blender_tests.py --blender /path/to/blender
 ```
 

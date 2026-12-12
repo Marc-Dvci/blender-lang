@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "blender_lang"
-version = "1.0.0"
+version = "1.1.0"
 name = "Blender Lang"
 tagline = "AI answers as native Blender panels, streamed from OpenUI Lang"
 maintainer = "Marc Donovici"
@@ -12,7 +12,7 @@ tags = ["User Interface", "3D View"]
 blender_version_min = "4.2.0"
 license = ["SPDX:MIT"]
 
-wheels = ["./wheels/openui_lang-1.0.0-py3-none-any.whl"]
+wheels = ["./wheels/openui_lang-1.1.0-py3-none-any.whl"]
 
 [permissions]
 network = "Streams answers from the model endpoint you configure"

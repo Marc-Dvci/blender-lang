@@ -31,7 +31,7 @@ def _undo_push(message: str) -> None:
 
 
 def _object(name: str) -> bpy.types.Object:
-    obj = bpy.data.objects.get(name)
+    obj = bpy.context.scene.objects.get(name)
     if obj is None:
         raise ToolError(f"No object named '{name}'")
     return obj
@@ -98,10 +98,10 @@ def heaviest_objects(args: dict[str, Any]) -> dict[str, Any]:
         for o in bpy.context.scene.objects
         if o.type == "MESH"
     ]
-    total = sum(r["faces"] for r in rows) or 1
+    total = sum(r["faces"] for r in rows)
     rows.sort(key=lambda r: r["faces"], reverse=True)
     for row in rows:
-        row["share"] = round(100 * row["faces"] / total, 1)
+        row["share"] = round(100 * row["faces"] / total, 1) if total else 0.0
     return {"rows": rows[:limit], "total_faces": total}
 
 
@@ -174,10 +174,14 @@ def add_modifier(args: dict[str, Any]) -> dict[str, Any]:
     if obj.type != "MESH":
         raise ToolError(f"'{obj.name}' is a {obj.type.lower()}, not a mesh")
     modifier = obj.modifiers.new(name=str(args.get("name") or kind.title()), type=kind)
-    for key, value in (args.get("settings") or {}).items():
-        if not hasattr(modifier, key):
-            raise ToolError(f"{kind.title()} modifiers have no setting '{key}'")
-        setattr(modifier, key, value)
+    try:
+        for key, value in (args.get("settings") or {}).items():
+            if key.startswith("_") or key not in modifier.bl_rna.properties:
+                raise ToolError(f"{kind.title()} modifiers have no setting '{key}'")
+            setattr(modifier, key, value)
+    except Exception:
+        obj.modifiers.remove(modifier)
+        raise
     _undo_push(f"add {kind.title()} to {obj.name}")
     return {"object": obj.name, "modifier": modifier.name, "faces": heaviest_faces(obj)}
 
@@ -262,7 +266,7 @@ def make_turntable(args: dict[str, Any]) -> dict[str, Any]:
     target = _object(str(args.get("target", "")))
     frames = max(2, int(args.get("frames") or 120))
     radius = float(args.get("radius") or max(target.dimensions) * 2.5 or 5.0)
-    height = float(args.get("height") or target.dimensions.z * 0.6)
+    height = float(args["height"]) if args.get("height") is not None else target.dimensions.z * 0.6
     scene = bpy.context.scene
     center = target.matrix_world.translation.copy()
 
@@ -308,17 +312,21 @@ def _fcurves(action: Any) -> list[Any]:
 
 def set_render(args: dict[str, Any]) -> dict[str, Any]:
     scene = bpy.context.scene
+    samples = int(args["samples"]) if args.get("samples") is not None else None
+    scale = int(args["resolution_percentage"]) if args.get("resolution_percentage") is not None else None
+    if args.get("denoise") is not None and not isinstance(args["denoise"], bool):
+        raise ToolError("Denoise must be true or false")
     if args.get("engine"):
         engine = str(args["engine"]).upper()
         if engine == "EEVEE":
             engine = "BLENDER_EEVEE_NEXT" if bpy.app.version < (5, 0, 0) else "BLENDER_EEVEE"
         scene.render.engine = engine
-    if args.get("samples") is not None and scene.render.engine == "CYCLES":
-        scene.cycles.samples = int(args["samples"])
+    if samples is not None and scene.render.engine == "CYCLES":
+        scene.cycles.samples = samples
     if args.get("denoise") is not None and scene.render.engine == "CYCLES":
         scene.cycles.use_denoising = bool(args["denoise"])
-    if args.get("resolution_percentage") is not None:
-        scene.render.resolution_percentage = int(args["resolution_percentage"])
+    if scale is not None:
+        scene.render.resolution_percentage = scale
     _undo_push("render settings")
     return render_settings({})
 
@@ -358,6 +366,23 @@ MUTATIONS: dict[str, Callable[[dict[str, Any]], Any]] = {
     "set_render": set_render,
     "add_light": add_light,
 }
+
+
+class SceneTools:
+    """Only @Run on a Mutation can reach the write tools."""
+
+    def __init__(self, answer: Any) -> None:
+        self.answer = answer
+
+    def call_tool(self, name: str, args: dict[str, Any]) -> Any:
+        if not self.answer.in_scene() or name not in QUERIES:
+            raise ToolError(f"Unavailable scene query: {name}")
+        return {"structuredContent": QUERIES[name](args)}
+
+    def call_mutation(self, name: str, args: dict[str, Any]) -> Any:
+        if not self.answer.in_scene() or name not in MUTATIONS:
+            raise ToolError(f"Unavailable scene change: {name}")
+        return {"structuredContent": MUTATIONS[name](args)}
 
 
 def provider() -> dict[str, Callable[[dict[str, Any]], Any]]:
@@ -402,7 +427,16 @@ TOOL_SPECS: list[dict[str, Any]] = [
         "name": "render_settings",
         "description": "Render engine, samples, denoise, resolution and frame range.",
         "inputSchema": _obj({}),
-        "outputSchema": _obj({"engine": _STR, "samples": _NUM, "resolution": _STR, "frame_end": _NUM}),
+        "outputSchema": _obj(
+            {
+                "engine": _STR,
+                "samples": _NUM,
+                "denoise": _BOOL,
+                "resolution_percentage": _NUM,
+                "resolution": _STR,
+                "frame_end": _NUM,
+            }
+        ),
     },
     {
         "name": "object_info",

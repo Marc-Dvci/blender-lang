@@ -110,6 +110,8 @@ def _tool_problems(parsed: dict[str, Any]) -> list[Problem]:
             message = None
             if name not in known:
                 message = f"{kind} tool {name!r} does not exist; the tools are {', '.join(sorted(known))}"
+            elif (kind == "query") != (name in tools.QUERIES):
+                message = f"Use {'Mutation' if kind == 'query' else 'Query'} for {name!r}"
             elif name == "set_property":
                 args = dict((statement.get("argsAST") or {}).get("entries") or [])
                 path = args.get("path") or {}
@@ -145,6 +147,24 @@ def _state_problems(program: str, parsed: dict[str, Any]) -> list[Problem]:
         if tok.t == T.StateVar and after.t == T.LBrack
     )
     found = []
+    mutations = {s["statementId"] for s in parsed["mutationStatements"]}
+    for i, tok in enumerate(tokens[:-2]):
+        dot, member = tokens[i + 1 : i + 3]
+        if (
+            tok.t == T.Ident
+            and tok.v in mutations
+            and dot.t == T.Dot
+            and member.t == T.Ident
+            and member.v not in {"status", "data", "error"}
+            and (i == 0 or tokens[i - 1].t != T.Dot)
+        ):
+            found.append(
+                {
+                    "code": "mutation-result",
+                    "statementId": tok.v,
+                    "message": f"Read {tok.v}.{member.v} as {tok.v}.data.{member.v}",
+                }
+            )
     for name in indexed:
         value = declared.get(name)
         if isinstance(value, int | float) and not isinstance(value, bool):

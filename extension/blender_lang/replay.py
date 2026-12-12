@@ -12,6 +12,8 @@ import json
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 from typing import Any
 
@@ -105,12 +107,24 @@ def play_chunks(
     on_done: Callable[[], None],
     speed: float = 1.0,
 ) -> list[asyncio.TimerHandle]:
-    """Schedule every chunk at its recorded time on the extension's loop, then ``on_done``.
+    """Play each burst in file order at its recorded time, then call ``on_done``.
 
     Returns the scheduled calls, so Stop and Clear can cancel what has not played yet.
     """
+    if speed <= 0:
+        raise ValueError("speed must be positive")
     event_loop = loop.get_loop()
-    handles = [event_loop.call_later(at / speed, on_delta, text) for at, text in chunks]
+    start = event_loop.time()
+    handles = []
+
+    def deliver(batch: list[str]) -> None:
+        for text in batch:
+            on_delta(text)
+
+    # asyncio leaves the order of callbacks with equal deadlines unspecified.
+    for at, burst in groupby(chunks, key=itemgetter(0)):
+        batch = [text for _, text in burst]
+        handles.append(event_loop.call_at(start + at / speed, deliver, batch))
     end = chunks[-1][0] if chunks else 0.0
-    handles.append(event_loop.call_later(end / speed + 0.01, on_done))
+    handles.append(event_loop.call_at(start + end / speed + 0.01, on_done))
     return handles

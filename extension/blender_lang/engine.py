@@ -48,7 +48,11 @@ class _SpecLibrary(Library):
 @cache
 def library() -> Library:
     """The runtime library: each component's prop order, with bindable props marked reactive."""
-    spec = library_spec()
+    return from_spec(library_spec(), blender_group.ACTIONS)
+
+
+def from_spec(spec: dict[str, Any], action_specs: dict[str, Any]) -> Library:
+    """Bind the host to a LibrarySpec, including the smaller conformance library."""
     defs = spec["schema"]["$defs"]
     components = []
     for name, info in spec["components"].items():
@@ -64,10 +68,10 @@ def library() -> Library:
     actions = [
         define_action(
             name=name,
-            description=a["description"],
+            description=a.get("description", ""),
             params=object_({k: any_() for k in a["params"]["properties"]}),
         )
-        for name, a in blender_group.ACTIONS.items()
+        for name, a in action_specs.items()
     ]
     return _SpecLibrary(
         LibraryDefinition(components=components, actions=actions, root=spec["root"]), spec["schema"]
@@ -112,7 +116,7 @@ class Runtime:
 
         self.answer = answer
         self.errors: list[dict[str, Any]] = []
-        self.tools = tools.provider()
+        self.tools = tools.SceneTools(answer)
 
         def on_action(event: Any) -> None:
             session.SESSION.on_action(answer, dict(event))

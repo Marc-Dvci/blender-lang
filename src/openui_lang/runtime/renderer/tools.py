@@ -19,11 +19,20 @@ class _NormalizedToolProvider:
     def __init__(self, read: Callable[[], ToolProviderInput]) -> None:
         self._read = read
 
+    async def call_mutation(self, tool_name: str, args: dict[str, Any]) -> Any:
+        """Hosts can keep write operations out of the automatic query namespace."""
+        return await self._invoke(tool_name, args, mutation=True)
+
     async def call_tool(self, tool_name: str, args: dict[str, Any]) -> Any:
+        return await self._invoke(tool_name, args, mutation=False)
+
+    async def _invoke(self, tool_name: str, args: dict[str, Any], *, mutation: bool) -> Any:
         input_value = self._read()
         if input_value is None:
             raise RuntimeError("[openui] toolProvider is null")
         call = getattr(input_value, "call_tool", None)
+        if mutation and callable(call):
+            call = getattr(input_value, "call_mutation", call)
         if callable(call):
             result = call(tool_name, args)
             if inspect.isawaitable(result):

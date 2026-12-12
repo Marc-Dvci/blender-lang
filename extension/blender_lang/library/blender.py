@@ -155,6 +155,9 @@ $segments = [3]""",
 ]
 
 RULES = [
+    "Use Query only for reads. For live totals and settings use Query values and refresh them after edits. "
+    "A Mutation exposes .status, .error and .data. Read fields as turntable.data.camera, never turntable.camera. "
+    "Use material.node_tree paths for reusable controls on the active material.",
     "Answer in English unless the user writes in another language.",
     "Keep titles short. One idea per Card.",
     "When the user asks how to do something in Blender, give the controls that do it (Prop, OperatorButton, "

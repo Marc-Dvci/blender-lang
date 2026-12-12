@@ -497,7 +497,8 @@ class QueryManager:
 
         success = False
         try:
-            result = self._tool_provider.call_tool(m.tool_name, evaluated_args)
+            invoke = getattr(self._tool_provider, "call_mutation", self._tool_provider.call_tool)
+            result = invoke(m.tool_name, evaluated_args)
             data = await result if inspect.isawaitable(result) else result
             if self._disposed or gen != self._generation:
                 return False

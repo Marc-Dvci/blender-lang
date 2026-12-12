@@ -3,7 +3,9 @@
  "prompt": "Make the mug glossy blue ceramic",
  "model": "qwen3.8-flash",
  "scene": "studio.blend",
- "notes": {},
+ "notes": {
+  "adaptation": "Edited example with recorded timing. Labels, scene readings and action feedback may differ from the original response."
+ },
  "chunks": [
   [
    1.3484,
@@ -343,31 +345,31 @@
   ],
   [
    3.4001,
-   "aze), @To"
+   "aze)"
   ],
   [
    3.4001,
-   "Assistant(\"Applied"
+   ""
   ],
   [
    3.4526,
-   " a"
+   ""
   ],
   [
    3.4742,
-   " glossy blue ceramic"
+   ""
   ],
   [
    3.4742,
-   " gl"
+   ""
   ],
   [
    3.495,
-   "aze to the"
+   ""
   ],
   [
    3.5571,
-   " mug.\")"
+   ""
   ],
   [
    3.5571,
@@ -495,7 +497,7 @@
   ],
   [
    4.322,
-   "(\"Render preview"
+   "(\"Set preview samples to 128"
   ],
   [
    4.322,

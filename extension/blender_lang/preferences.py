@@ -72,6 +72,8 @@ class BlenderLangPreferences(bpy.types.AddonPreferences):
         description='Merged into every request, for example {"enable_thinking": false}',
         default="",
     )
+    pinned_material: bpy.props.StringProperty(default="", options={"HIDDEN"})  # type: ignore[valid-type]
+
     show_source: bpy.props.BoolProperty(  # type: ignore[valid-type]
         name="Show answer details",
         description="Statement count, timings and errors under each answer",

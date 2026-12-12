@@ -31,6 +31,7 @@ class DrawContext:
     width: float
     form: str | None = None
     key: str = "root"
+    component_type: str | None = None
 
     def at(
         self,
@@ -65,7 +66,7 @@ class DrawContext:
 
     def state(self, name: str, value: Any = None) -> engine.StateField:
         """The field ``name`` in this context's form, or the ``$binding`` passed as ``value``."""
-        return engine.state_field(self.answer, self.form, name, value)
+        return engine.state_field(self.answer, self.form, name, value, self.component_type)
 
     def field(
         self,

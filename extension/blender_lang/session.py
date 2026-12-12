@@ -27,6 +27,11 @@ _ids = itertools.count(1)
 MAX_REPAIRS = 1
 
 
+def scene_id() -> Any:
+    scene = bpy.context.scene
+    return getattr(scene, "session_uid", getattr(scene, "name_full", None))
+
+
 @dataclass(slots=True)
 class ActionEntry:
     label: str
@@ -41,6 +46,7 @@ class Answer:
 
     prompt: str
     id: str = field(default_factory=lambda: f"a{next(_ids)}")
+    scene_key: Any = field(default_factory=scene_id)
     text: str = ""
     streaming: bool = True
     error: str | None = None
@@ -117,7 +123,7 @@ class Answer:
 
     def run_callback(self, key: str) -> None:
         fn = self._callbacks.get(key)
-        if fn is not None:
+        if fn is not None and self.in_scene():
             fn()
             self.mark_dirty()
 
@@ -135,10 +141,13 @@ class Answer:
                 self.field_errors.pop((form, name), None)
         return ok
 
+    def in_scene(self) -> bool:
+        return self.scene_key == scene_id()
+
     def press(self, key: str) -> bool:
         """Run the action of the button registered under ``key``. False when validation stopped it."""
         entry = self._actions.get(key)
-        if entry is None or self.view is None:
+        if entry is None or self.view is None or not self.in_scene():
             return False
         if entry.form and entry.variant == "primary" and engine.needs_validation(entry.action):
             if not self.validate_form(entry.form):
@@ -153,6 +162,7 @@ class Session:
     """The sidebar conversation. One per Blender session."""
 
     def __init__(self) -> None:
+        self.pin_enabled = False
         self.answers: list[Answer] = []
         self.prompt_history: list[dict[str, str]] = []
 
@@ -406,10 +416,33 @@ def redraw() -> None:
                         region.tag_redraw()
 
 
+@bpy.app.handlers.persistent
+def _reset_file(_unused: Any) -> None:
+    from .scene import studio
+
+    SESSION.clear()
+    SESSION.pin_enabled = False
+    studio.clear_views()
+
+
+@bpy.app.handlers.persistent
+def _refresh(_unused: Any) -> None:
+    for answer in SESSION.answers:
+        if answer.in_scene() and answer.view is not None:
+            answer.view.query_manager.invalidate()
+            answer.mark_dirty()
+
+
 def register() -> None:
+    bpy.app.handlers.load_pre.append(_reset_file)
+    bpy.app.handlers.undo_post.append(_refresh)
+    bpy.app.handlers.redo_post.append(_refresh)
     loop.add_tick_hook(tick)
 
 
 def unregister() -> None:
     SESSION.clear()
     loop.remove_tick_hook(tick)
+    bpy.app.handlers.load_pre.remove(_reset_file)
+    bpy.app.handlers.undo_post.remove(_refresh)
+    bpy.app.handlers.redo_post.remove(_refresh)

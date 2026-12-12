@@ -3,7 +3,9 @@
  "prompt": "Help me light this product shot",
  "model": "qwen3.8-flash",
  "scene": "studio.blend",
- "notes": {},
+ "notes": {
+  "adaptation": "Edited example with recorded timing. Labels, scene readings and action feedback may differ from the original response."
+ },
  "chunks": [
   [
    2.2583,
@@ -135,127 +137,127 @@
   ],
   [
    2.9237,
-   "List = Entity"
+   "List = TextContent(\""
   ],
   [
    2.9237,
-   "List(l"
+   "Adjust"
   ],
   [
    2.9443,
-   "rows"
+   ""
   ],
   [
    2.9758,
-   ","
+   ""
   ],
   [
    3.0075,
-   " \"default"
+   ""
   ],
   [
    3.0075,
-   "\", l"
+   " l"
   ],
   [
    3.0282,
-   "header"
+   ""
   ],
   [
    3.0796,
-   ")"
+   ""
   ],
   [
    3.0796,
-   "\nl"
+   ""
   ],
   [
    3.1422,
-   "header = {"
+   ""
   ],
   [
    3.1422,
-   " left: \"Light"
+   "ight"
   ],
   [
    3.1422,
-   "\", right: \""
+   " po"
   ],
   [
    3.2051,
-   "Energy ("
+   "wer "
   ],
   [
    3.2051,
-   "W)\" }\n"
+   "in watts be"
   ],
   [
    3.2051,
-   "lrows = ["
+   "low"
   ],
   [
    3.216,
-   "l"
+   ""
   ],
   [
    3.257,
-   "1, l2"
+   ""
   ],
   [
    3.257,
-   ", l3]"
+   ""
   ],
   [
    3.2775,
-   "\nl1 ="
+   ""
   ],
   [
    3.3189,
-   " { left: \""
+   ".\""
   ],
   [
    3.3189,
-   "Key\", right:"
+   ""
   ],
   [
    3.35,
-   " \"60\""
+   ""
   ],
   [
    3.4222,
-   " }\nl2"
+   ""
   ],
   [
    3.4222,
-   " = { left:"
+   ""
   ],
   [
    3.4536,
-   " \"Fill\", right"
+   ""
   ],
   [
    3.4536,
-   ": \"18"
+   ""
   ],
   [
    3.4536,
-   "\" }\nl"
+   ""
   ],
   [
    3.5056,
-   "3 = { left"
+   ""
   ],
   [
    3.5056,
-   ": \"Rim"
+   ""
   ],
   [
    3.5672,
-   "\", right: \""
+   ""
   ],
   [
    3.5672,
-   "35\" }"
+   ")"
   ],
   [
    3.5991,

@@ -52,7 +52,7 @@ def form(ctx: DrawContext, p: dict[str, Any]) -> None:
     name = str(p.get("name") or "form")
     inner = ctx.at(form=name, key=f"form:{name}")
     col = ctx.layout.column()
-    for index, control in enumerate(p.get("fields") or []):
+    for index, control in enumerate(p.get("fields") or p.get("children") or []):
         if index:
             col.separator(factor=0.5)
         draw_value(inner.at(layout=col, key=index), control)

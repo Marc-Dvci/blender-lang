@@ -16,6 +16,7 @@ import time
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import bpy
 
@@ -579,6 +580,201 @@ class ExtensionTest(unittest.TestCase):
         self.assertEqual(llm.http_error_message(500, "upstream timeout"), "HTTP 500: upstream timeout")
 
     # ─── replay ────────────────────────────────────────────────────────────
+
+    def test_replay_preserves_burst_order_on_a_coarse_clock(self) -> None:
+        replay = module("replay")
+        event_loop = self.loop.get_loop()
+        records = dict(replay.examples())
+        self.assertIn("turntable", records)
+        for name, recording in records.items():
+            streams = [recording.chunks, *(repair["chunks"] for repair in recording.repairs)]
+            for index, chunks in enumerate(streams):
+                with self.subTest(recording=name, stream=index):
+                    received: list[str] = []
+                    done = event_loop.create_future()
+                    # All deadlines are already due when the loop starts. Equal times stay equal.
+                    with patch.object(event_loop, "time", return_value=event_loop.time() - 60):
+                        replay.play_chunks(chunks, received.append, lambda fut=done: fut.set_result(None))
+                    event_loop.run_until_complete(asyncio.wait_for(done, timeout=2))
+                    self.assertEqual(received, [text for _, text in chunks])
+
+    def test_official_interactions_via_blender_fields_and_operators(self) -> None:
+        fixtures = ROOT / "tests" / "fixtures" / "openui-1.0"
+        spec = json.loads((fixtures / "library.json").read_text(encoding="utf-8"))
+        library = self.engine.from_spec(spec, spec["schema"]["actions"])
+        cases = sorted(fixtures.rglob("interactions.json"))
+        self.assertEqual(len(cases), 12)
+        for file in cases:
+            with (
+                self.subTest(case=file.parent.name),
+                patch.object(self.engine, "library", return_value=library),
+            ):
+                self.run_interaction(file)
+
+    def run_interaction(self, file: Path) -> None:
+        self.session.SESSION.clear()
+        data = json.loads(file.read_text(encoding="utf-8"))
+        program = file.with_name("input.oui").read_text(encoding="utf-8")
+        events: list[dict[str, Any]] = []
+        calls: list[dict[str, Any]] = []
+        tools: dict[str, Any] = {}
+
+        def tool(step: dict[str, Any]) -> None:
+            def invoke(args: dict[str, Any]) -> Any:
+                call = {"tool": step["tool"], "args": args}
+                if not calls or calls[-1] != call:
+                    calls.append(call)
+                return step["result"]
+
+            tools[step["tool"]] = invoke
+
+        steps = list(data["interactions"])
+        while steps and "tool" in steps[0]:
+            tool(steps.pop(0))
+        with (
+            patch.object(
+                self.session.SESSION, "on_action", side_effect=lambda _, event: events.append(event)
+            ),
+            patch.object(module("scene.tools"), "SceneTools", return_value=tools),
+        ):
+            answer = self.answer(program)
+            self.settle(answer)
+            for step in steps:
+                layout = self.render(answer)
+                if "tool" in step:
+                    tool(step)
+                elif "type" in step:
+                    sid, value = step["type"]
+                    self.assertIn(sid + " = Input(", program)
+                    props = layout.calls("prop")
+                    self.assertEqual(len(props), 1)
+                    setattr(bpy.context.window_manager.blender_lang_fields, props[0]["args"]["prop"], value)
+                else:
+                    label = program.split(step["click"] + ' = Button("', 1)[1].split('"', 1)[0]
+                    self.click(answer, label)
+                self.settle(answer)
+        expected = data["expected"]
+        self.assertEqual(len(events), len(expected["events"]))
+        for got, want in zip(events, expected["events"], strict=True):
+            for key, value in want.items():
+                self.assertEqual(got.get(key), value)
+        for key, value in expected.get("state", {}).items():
+            self.assertEqual(answer.view.store.get(key), value)
+        if "toolCalls" in expected:
+            self.assertEqual(calls, expected["toolCalls"])
+
+    def click(self, answer: Any, label: str) -> None:
+        self.assertEqual(
+            bpy.ops.blender_lang.action(answer_id=answer.id, action_key=self.button_key(answer, label)),
+            {"FINISHED"},
+        )
+        self.settle(answer)
+
+    def test_query_cannot_change_the_scene_or_leave_a_partial_modifier(self) -> None:
+        scene = bpy.context.scene
+        before = scene.cycles.samples
+        answer = self.answer(
+            'root = Stack([TextContent("" + q.samples)])\nq = Query("set_render", {samples: 11}, {})'
+        )
+        self.settle(answer)
+        self.assertEqual(scene.cycles.samples, before)
+        self.assertTrue(self.checks.tool_problems(answer.program))
+        tools = module("scene.tools")
+        obj = scene.objects["Mug"]
+        count = len(obj.modifiers)
+        with self.assertRaises(tools.ToolError):
+            tools.add_modifier({"object": obj.name, "type": "DECIMATE", "settings": {"unknown": 1}})
+        self.assertEqual(len(obj.modifiers), count)
+
+    def test_studio_pin_and_edit_survive_stream_and_selection(self) -> None:
+        original = bpy.context.scene
+        pins = module("ui.pins")
+        previous = original.objects["Mug"].active_material
+        self.assertEqual(bpy.ops.blender_lang.studio(), {"FINISHED"})
+        try:
+            scene = bpy.context.scene
+            self.assertNotEqual(scene, original)
+            records = dict(module("replay").examples())
+            for name, rec in records.items():
+                rec = module("scene.studio").bind(scene, rec)
+                self.assertEqual([x[0] for x in rec.chunks], [x[0] for x in records[name].chunks])
+                program = rec.text
+                for repair in rec.repairs:
+                    program = self.engine.merge(program, "".join(c[1] for c in repair["chunks"]))
+                answer = self.answer(program)
+                self.settle(answer)
+                self.render(answer)
+                self.assertFalse(self.checks.problems(answer), name)
+            self.session.SESSION.clear()
+            rec = module("scene.studio").bind(scene, records["glaze"])
+            early = self.answer(rec.text.split("coat = ")[0], streaming=True)
+            self.render(early)
+            self.assertIn("Roughness", pins.available(bpy.context, early))
+            rough = pins.sockets(bpy.context)["Roughness"]
+            rough.default_value = 0.17
+            early.text = rec.text
+            early.streaming = False
+            early.update()
+            early.ui["example"] = "glaze"
+            self.assertEqual(bpy.ops.blender_lang.extend_glaze(), {"FINISHED"})
+            self.assertIn("Metallic", pins.available(bpy.context, early))
+            self.assertFalse(self.checks.problems(early))
+            self.assertAlmostEqual(rough.default_value, 0.17)
+            self.assertEqual(bpy.ops.blender_lang.pin(answer_id=early.id), {"FINISHED"})
+            self.assertIn("Roughness", module("preferences").get().pinned_material)
+            self.session.SESSION.clear()
+            other = next(obj for obj in scene.objects if obj.get("blender_lang_role") == "Clay Sculpt")
+            bpy.ops.blender_lang.select_object(name=other.name)
+            layout = Layout()
+            pins.draw(bpy.context, layout)
+            self.assertEqual(len(layout.calls("prop")), 5)
+            pins.sockets(bpy.context)["Roughness"].default_value = 0.8
+            self.assertAlmostEqual(rough.default_value, 0.17)
+            self.assertEqual(original.objects["Mug"].active_material, previous)
+        finally:
+            bpy.ops.blender_lang.pin(remove=True)
+            bpy.ops.blender_lang.studio(back=True)
+        self.assertEqual(bpy.context.scene, original)
+
+    def test_live_studio_changes_and_turntable_result(self) -> None:
+        bpy.ops.blender_lang.studio()
+        try:
+            scene = bpy.context.scene
+            studio = module("scene.studio")
+            records = dict(module("replay").examples())
+            answer = self.answer(studio.bind(scene, records["slow-render"]).text)
+            self.settle(answer)
+            self.render(answer)
+            self.click(answer, "Simplify and denoise")
+            texts = " ".join(self.render(answer).texts()).replace(",", "")
+            heavy = module("scene.tools").heaviest_objects({})
+            self.assertIn(str(heavy["rows"][0]["faces"]), texts)
+            self.assertIn(str(heavy["total_faces"]), texts)
+            self.assertIn("Denoise is ON", texts)
+            self.assertIn("256", texts)
+            self.assertNotIn("4096", texts)
+            self.assertEqual(scene.cycles.samples, 256)
+            self.assertTrue(scene.cycles.use_denoising)
+            scene.cycles.samples = 117
+            self.session._refresh(None)
+            self.settle(answer)
+            self.assertIn("117", " ".join(self.render(answer).texts()))
+            rec = studio.bind(scene, records["turntable"])
+            program = self.engine.merge(rec.text, "".join(c[1] for c in rec.repairs[0]["chunks"]))
+            answer = self.answer(program)
+            self.settle(answer)
+            self.render(answer)
+            self.click(answer, "Build turntable")
+            text = " ".join(self.render(answer).texts())
+            self.assertIn(scene.camera.name, text)
+            self.assertIn("120 frames", text)
+            self.assertIn("0.6 m", text)
+            self.assertNotIn("null", text)
+            self.assertTrue(
+                self.checks.state_problems(program.replace("turntable.data.camera", "turntable.camera"))
+            )
+        finally:
+            bpy.ops.blender_lang.studio(back=True)
 
     def test_recorded_answer_replays_with_its_chunks(self) -> None:
         replay = module("replay")

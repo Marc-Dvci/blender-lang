@@ -6,15 +6,17 @@ from typing import Any
 
 import bpy
 
-from .. import engine, preferences, replay
+from .. import engine, preferences
 from ..render import draw, text
 from ..render.context import DrawContext
+from ..scene import studio
 from ..session import SESSION, Answer
+from . import pins
 
 EXAMPLE_PROMPTS = (
     ("Make the selected object glossy blue ceramic", "MATERIAL"),
     ("Why is this scene slow to render?", "RENDER_STILL"),
-    ("Make a turntable of the mug", "CAMERA_DATA"),
+    ("Make a turntable of the selected object", "CAMERA_DATA"),
 )
 
 
@@ -105,9 +107,33 @@ class BLENDERLANG_PT_main(bpy.types.Panel):
         layout = self.layout
         prefs = preferences.get(context)
         width = float(context.region.width)
-        if not SESSION.answers:
+        if studio.is_studio(context.scene):
+            row = layout.row(align=True)
+            if context.scene.get("blender_lang_previous"):
+                row.operator("blender_lang.studio", text="Back to my scene", icon="BACK").back = True
+            row.operator("blender_lang.studio", text="New studio", icon="ADD")
+            layout.operator_menu_enum(
+                "blender_lang.replay", "recording", text="Replay an example", icon="PLAY"
+            )
+            if not SESSION.answers:
+                layout.operator(
+                    "blender_lang.replay", text="Try the glaze controls", icon="MATERIAL"
+                ).recording = "glaze"
+        else:
+            layout.operator("blender_lang.studio", text="Try in a new demo scene", icon="SCENE_DATA")
+            text.label(
+                layout,
+                "No key needed. Adds a scene to this file and clears the conversation.",
+                width,
+                dim=True,
+            )
+        pins.draw(context, layout)
+        if not SESSION.answers and not studio.is_studio(context.scene):
             self._welcome(layout, width)
         for index, answer in enumerate(SESSION.answers):
+            if not answer.in_scene():
+                layout.label(text="Answer belongs to another scene", icon="INFO")
+                continue
             last = index == len(SESSION.answers) - 1
             header, body = layout.panel(f"blang_answer_{answer.id}", default_closed=not last)
             header.label(
@@ -115,6 +141,12 @@ class BLENDERLANG_PT_main(bpy.types.Panel):
                 icon="USER",
             )
             if body is not None:
+                if last and not answer.streaming and not answer.error and answer.ui.get("example") == "glaze":
+                    body.operator("blender_lang.extend_glaze", text="Add Metallic (offline edit)", icon="ADD")
+                if last and pins.available(context, answer):
+                    body.operator(
+                        "blender_lang.pin", text="Pin to active material", icon="UNPINNED"
+                    ).answer_id = answer.id
                 draw_answer(body, answer, width, prefs.show_source)
         layout.separator()
         self._composer(layout, context)
@@ -129,14 +161,10 @@ class BLENDERLANG_PT_main(bpy.types.Panel):
             dim=True,
         )
         col.separator()
+        col.label(text="Ask your model", icon="WORLD")
         for prompt, icon in EXAMPLE_PROMPTS:
             op = col.operator("blender_lang.send", text=prompt, icon=icon)
             op.prompt = prompt
-        if replay.examples():
-            col.separator()
-            col.operator_menu_enum(
-                "blender_lang.replay", "recording", text="Replay a recorded answer", icon="PLAY"
-            )
 
     def _composer(self, layout: bpy.types.UILayout, context: bpy.types.Context) -> None:
         wm = context.window_manager

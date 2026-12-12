@@ -7,8 +7,10 @@ from pathlib import Path
 
 import bpy
 
-from .. import replay
+from .. import preferences, replay
+from ..scene import studio
 from ..session import SESSION, redraw
+from . import pins
 
 
 class BLENDERLANG_OT_send(bpy.types.Operator):
@@ -26,6 +28,8 @@ class BLENDERLANG_OT_send(bpy.types.Operator):
         if not prompt:
             return {"CANCELLED"}
         base = SESSION.answers[-1] if self.refine and SESSION.answers else None
+        if base and not base.in_scene():
+            base = None
         SESSION.ask(prompt, edit_of=base)
         wm.blender_lang_prompt = ""
         redraw()
@@ -104,7 +108,7 @@ class BLENDERLANG_OT_select_object(bpy.types.Operator):
     name: bpy.props.StringProperty()  # type: ignore[valid-type]
 
     def execute(self, context: bpy.types.Context) -> set[str]:
-        obj = bpy.data.objects.get(self.name)
+        obj = context.view_layer.objects.get(self.name)
         if obj is None:
             return {"CANCELLED"}
         for other in context.view_layer.objects:
@@ -173,6 +177,53 @@ class BLENDERLANG_OT_view_source(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class BLENDERLANG_OT_studio(bpy.types.Operator):
+    """Clear the conversation and switch scenes. Your file stays open and the demo remains in it"""
+
+    bl_idname = "blender_lang.studio"
+    bl_label = "Switch demo scene"
+
+    back: bpy.props.BoolProperty(options={"SKIP_SAVE"})  # type: ignore[valid-type]
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        if context.mode != "OBJECT":
+            self.report({"WARNING"}, "Switch to Object Mode first.")
+            return {"CANCELLED"}
+        SESSION.clear()
+        try:
+            studio.switch(context, self.back)
+        except (RuntimeError, ValueError) as error:
+            self.report({"WARNING"}, str(error))
+            return {"CANCELLED"}
+        redraw()
+        return {"FINISHED"}
+
+
+class BLENDERLANG_OT_pin(bpy.types.Operator):
+    """Keep these Principled inputs in preferences and follow the active material"""
+
+    bl_idname = "blender_lang.pin"
+    bl_label = "Pin material controls"
+
+    answer_id: bpy.props.StringProperty(options={"SKIP_SAVE"})  # type: ignore[valid-type]
+    remove: bpy.props.BoolProperty(options={"SKIP_SAVE"})  # type: ignore[valid-type]
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        prefs = preferences.get(context)
+        if self.remove:
+            prefs.pinned_material = ""
+        elif self.answer_id:
+            answer = SESSION.find(self.answer_id)
+            names = pins.available(context, answer) if answer else []
+            if not names:
+                return {"CANCELLED"}
+            prefs.pinned_material = "|".join(names)
+        SESSION.pin_enabled = bool(prefs.pinned_material)
+        context.preferences.is_dirty = True
+        redraw()
+        return {"FINISHED"}
+
+
 def _recording_items(_self: object, _context: bpy.types.Context) -> list[tuple[str, str, str]]:
     items = [(stem, rec.prompt[:60], rec.prompt) for stem, rec in replay.examples()]
     _recording_items.cache = items  # type: ignore[attr-defined]
@@ -190,10 +241,48 @@ class BLENDERLANG_OT_replay(bpy.types.Operator):
     def execute(self, _context: bpy.types.Context) -> set[str]:
         for stem, rec in replay.examples():
             if stem == self.recording:
-                SESSION.replay(rec)
+                try:
+                    bound = studio.bind(_context.scene, rec)
+                except ValueError as error:
+                    self.report({"WARNING"}, str(error))
+                    return {"CANCELLED"}
+                SESSION.clear()
+                SESSION.replay(bound).ui["example"] = stem
                 redraw()
                 return {"FINISHED"}
         return {"CANCELLED"}
+
+
+class BLENDERLANG_OT_extend_glaze(bpy.types.Operator):
+    """Apply an offline OpenUI edit that adds a fifth material control"""
+
+    bl_idname = "blender_lang.extend_glaze"
+    bl_label = "Add Metallic"
+
+    def execute(self, context: bpy.types.Context) -> set[str]:
+        answer = SESSION.answers[-1] if SESSION.answers else None
+        if not answer or not answer.in_scene() or answer.streaming or answer.ui.get("example") != "glaze":
+            return {"CANCELLED"}
+        try:
+            bound = studio.bind(context.scene, dict(replay.examples())["glaze"])
+        except ValueError as error:
+            self.report({"WARNING"}, str(error))
+            return {"CANCELLED"}
+        if answer.program != bound.text:
+            return {"CANCELLED"}
+        # Reuse the exact bound path for this studio, including any numeric suffix.
+        rough = next(line for line in bound.text.splitlines() if line.startswith("rough = "))
+        metal = (
+            rough.replace("rough = ", "metal = ")
+            .replace("Roughness (lower = glossier)", "Metallic")
+            .replace("Roughness", "Metallic")
+        )
+        answer.base_program = bound.text
+        answer.text = "glazeCard = Card([glazeHead, tint, rough, coat, ior, metal])\n" + metal
+        answer.ui["example"] = "extended_glaze"
+        answer.update()
+        redraw()
+        return {"FINISHED"}
 
 
 class BLENDERLANG_OT_save_recording(bpy.types.Operator):
@@ -230,6 +319,9 @@ class BLENDERLANG_OT_save_recording(bpy.types.Operator):
 
 
 classes = (
+    BLENDERLANG_OT_studio,
+    BLENDERLANG_OT_extend_glaze,
+    BLENDERLANG_OT_pin,
     BLENDERLANG_OT_send,
     BLENDERLANG_OT_stop,
     BLENDERLANG_OT_clear,

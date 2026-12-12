@@ -3,7 +3,9 @@
  "prompt": "Why is this scene slow to render? Help me fix it",
  "model": "qwen3.8-flash",
  "scene": "studio.blend",
- "notes": {},
+ "notes": {
+  "adaptation": "Edited example with recorded timing. Labels, scene readings and action feedback may differ from the original response."
+ },
  "chunks": [
   [
    1.7017,
@@ -55,15 +57,15 @@
   ],
   [
    1.9711,
-   "\", \"studio"
+   "\", \"Evaluated geo"
   ],
   [
    1.9711,
-   ".blend ·"
+   "metry and render "
   ],
   [
    2.0129,
-   " Cycles\")\n\n"
+   "settings\")\n\ncfg = Query(\"render_settings\", {}, {samples: 0, denoise: false, resolution: \"\", resolution_percentage: 0}, 1)\n"
   ],
   [
    2.0129,
@@ -195,11 +197,11 @@
   ],
   [
    2.7099,
-   " \"Mesh"
+   " \"Evaluated"
   ],
   [
    2.7306,
-   " triangles"
+   " faces"
   ],
   [
    2.7819,
@@ -291,11 +293,11 @@
   ],
   [
    3.2005,
-   "(\"409"
+   "(\""
   ],
   [
    3.2424,
-   "6\", \"D"
+   "\" + cfg.samples, cfg.denoise ? \"Denoise is ON\" : \"D"
   ],
   [
    3.2424,
@@ -347,19 +349,19 @@
   ],
   [
    3.4741,
-   "m\", \"Cl"
+   "m\", he"
   ],
   [
    3.527,
-   "ay Sculpt"
+   "avy.rows[0].na"
   ],
   [
    3.527,
-   "\", \"Single"
+   "me, \"Largest"
   ],
   [
    3.5592,
-   " object"
+   " mesh"
   ],
   [
    3.5592,
@@ -395,19 +397,19 @@
   ],
   [
    3.7077,
-   "(\"503"
+   "(\"\" + heavy.rows[0]"
   ],
   [
    3.77,
-   ",808"
+   ".fac"
   ],
   [
    3.77,
-   "\", \"9"
+   "es, \"\" + heavy.row"
   ],
   [
    3.77,
-   "7"
+   "s[0].share + \""
   ],
   [
    3.7913,
@@ -459,19 +461,19 @@
   ],
   [
    4.0417,
-   " \"Resolution\", \""
+   " \"Resolution\", c"
   ],
   [
    4.0417,
-   "1920"
+   "fg.r"
   ],
   [
    4.0836,
-   " × 10"
+   "esolu"
   ],
   [
    4.0836,
-   "80\", true"
+   "tion, true"
   ],
   [
    4.1253,
@@ -503,19 +505,19 @@
   ],
   [
    4.284,
-   "(\"100"
+   "(\"\" + cfg.resolution_percentage + \""
   ],
   [
    4.2841,
-   "%\", \"Full"
+   "%\", \""
   ],
   [
    4.3058,
-   " output"
+   "Output"
   ],
   [
    4.3798,
-   " size"
+   " scale"
   ],
   [
    4.3798,
@@ -747,11 +749,11 @@
   ],
   [
    5.5535,
-   ", subs"
+   ", "
   ],
   [
    5.5535,
-   "urfFix, den"
+   "den"
   ],
   [
    5.5861,
@@ -811,7 +813,7 @@
   ],
   [
    5.8851,
-   " = Button(\"Dec"
+   " = decimateResult.status == \"success\" ? TextContent(\"Sculpt simplified. Use Undo to restore.\") : Button(\"Dec"
   ],
   [
    5.9068,
@@ -847,51 +849,51 @@
   ],
   [
    6.0854,
-   "subsurfFix ="
+   ""
   ],
   [
    6.0855,
-   " Operator"
+   ""
   ],
   [
    6.128,
-   "Button(\"object"
+   ""
   ],
   [
    6.128,
-   ".mod"
+   ""
   ],
   [
    6.1799,
-   "ifier_apply\", \""
+   ""
   ],
   [
    6.1799,
-   "Apply"
+   ""
   ],
   [
    6.2012,
-   " Subdivision"
+   ""
   ],
   [
    6.2012,
-   " on Mug"
+   ""
   ],
   [
    6.2438,
-   "\", \"check"
+   ""
   ],
   [
    6.2438,
-   "\", {modifier"
+   ""
   ],
   [
    6.265,
-   ": \"Sub"
+   ""
   ],
   [
    6.318,
-   "division\"})\nden"
+   "den"
   ],
   [
    6.318,
@@ -923,7 +925,7 @@
   ],
   [
    6.4455,
-   "Fix)]), \""
+   "Fix), @Run(cfg)]), \""
   ],
   [
    6.4985,
@@ -999,15 +1001,15 @@
   ],
   [
    6.8648,
-   " settings\", \"Live"
+   " settings\", \""
   ],
   [
    6.8972,
-   " —"
+   ""
   ],
   [
    6.8972,
-   " tune before"
+   "Tune before"
   ],
   [
    6.9402,
@@ -1071,51 +1073,51 @@
   ],
   [
    7.2939,
-   "(\"Tip"
+   "(\"Rend"
   ],
   [
    7.2939,
-   ":"
+   "er"
   ],
   [
    7.2939,
-   " 2"
+   " "
   ],
   [
    7.2939,
-   "56 samples"
+   "a test frame"
   ],
   [
    7.3367,
-   " with deno"
+   ""
   ],
   [
    7.3367,
-   "ising looks"
+   ""
   ],
   [
    7.4001,
-   " nearly"
+   ""
   ],
   [
    7.4001,
-   " identical to 4"
+   " to comp"
   ],
   [
    7.4327,
-   "096 and"
+   "are the detail and"
   ],
   [
    7.4327,
-   " renders"
+   " noise"
   ],
   [
    7.4327,
-   " ~10×"
+   ""
   ],
   [
    7.4861,
-   " faster.\", \"small"
+   ".\", \"small"
   ],
   [
    7.5083,
@@ -1159,7 +1161,7 @@
   ],
   [
    7.6997,
-   "Run(heavy)]"
+   "Run(heavy), @Run(cfg)]"
   ],
   [
    7.7216,
@@ -1171,15 +1173,15 @@
   ],
   [
    7.754,
-   "applyAll = Button"
+   "applyAll = decimateResult.status == \"success\" ? null : Button"
   ],
   [
    7.7655,
-   "(\"Apply all three"
+   "(\"Simplify and denoise"
   ],
   [
    7.8175,
-   " fixes\", Action(["
+   "\", Action(["
   ],
   [
    7.8175,
@@ -1195,7 +1197,7 @@
   ],
   [
    7.8511,
-   "Run(heavy)]"
+   "Run(heavy), @Run(cfg)]"
   ],
   [
    7.8834,

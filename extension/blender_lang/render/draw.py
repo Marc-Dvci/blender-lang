@@ -61,6 +61,7 @@ def draw_node(ctx: DrawContext, node: dict[str, Any]) -> None:
     type_name = node.get("typeName", "")
     fn = REGISTRY.get(type_name)
     sub = ctx.at(key=node_key(node, type_name))
+    sub.component_type = type_name.lower()
     if fn is None:
         row = sub.layout.row()
         row.active = False

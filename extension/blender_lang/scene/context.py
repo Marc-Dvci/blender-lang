@@ -11,6 +11,8 @@ from typing import Any
 
 import bpy
 
+from .nodes import principled_node as principled_node
+
 MAX_OBJECTS = 40
 
 
@@ -31,16 +33,6 @@ def face_count(obj: bpy.types.Object, depsgraph: bpy.types.Depsgraph | None = No
         mesh = evaluated.data
         return len(mesh.polygons) if mesh is not None else 0
     return len(obj.data.polygons)
-
-
-def principled_node(material: bpy.types.Material | None) -> bpy.types.Node | None:
-    tree = material.node_tree if material is not None else None
-    if tree is None:
-        return None
-    for node in tree.nodes:
-        if node.type == "BSDF_PRINCIPLED":
-            return node
-    return None
 
 
 PRINCIPLED_INPUTS = (

@@ -194,6 +194,7 @@ def bind(scene: Any, recording: replay.Recording) -> replay.Recording:
         recording,
         chunks=adapt(recording.chunks),
         repairs=[{**r, "chunks": adapt(r["chunks"])} for r in recording.repairs],
+        followups=[{**f, "chunks": adapt(f["chunks"])} for f in recording.followups],
     )
 
 

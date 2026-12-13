@@ -40,6 +40,7 @@ class Layout:
 
     def _child(self, kind: str, **args: Any) -> Layout:
         child = Layout(kind, args)
+        child.enabled = self.enabled  # a disabled layout disables what it holds
         self.children.append(child)
         return child
 
@@ -82,7 +83,7 @@ class Layout:
         self._leaf("label", **args)
 
     def prop(self, data: Any, prop: str, **args: Any) -> None:
-        self._leaf("prop", owner=type(data).__name__, prop=prop, **args)
+        self._leaf("prop", owner=type(data).__name__, data=data, prop=prop, **args)
 
     def prop_enum(self, data: Any, prop: str, value: str, **args: Any) -> None:
         self._leaf("prop_enum", owner=type(data).__name__, prop=prop, value=value, **args)

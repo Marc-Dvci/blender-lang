@@ -8,7 +8,7 @@ tool that does not exist, and state read as a list but declared as one value. Th
 from __future__ import annotations
 
 import json
-from functools import cache
+from functools import cache, lru_cache
 from typing import TYPE_CHECKING, Any
 
 import bpy
@@ -32,6 +32,32 @@ def _parser() -> Parser:
     return create_parser(spec["schema"], spec["root"])
 
 
+# The names Blender gives what a tool adds when the answer does not choose one.
+_DEFAULT_NAMES = {
+    "add_modifier": lambda kind: kind.title(),
+    "add_light": lambda kind: f"{(kind or 'AREA').title()} Light",
+    "make_turntable": lambda _kind: "Turntable Camera",
+    "set_material": lambda _kind: "Blender Lang material",
+}
+
+
+@lru_cache(maxsize=16)
+def created_names(program: str) -> frozenset[str]:
+    """What the buttons of an answer add to the scene: modifiers, lights, a camera, a material.
+
+    A control may be bound to one of these before its button is pressed. It waits; it is not a mistake.
+    """
+    names = set()
+    for statement in _parser().parse(program)["mutationStatements"]:
+        tool = (statement.get("toolAST") or {}).get("v")
+        if tool not in _DEFAULT_NAMES:
+            continue
+        args = dict((statement.get("argsAST") or {}).get("entries") or [])
+        text = {key: node.get("v") for key, node in args.items() if node.get("k") == "Str"}
+        names.add(text.get("name") or _DEFAULT_NAMES[tool](text.get("type") or ""))
+    return frozenset(names)
+
+
 def problems(answer: Answer) -> list[Problem]:
     """Everything wrong with a finished answer; an empty list when it needs no repair."""
     from .render.components.blender import OPERATORS
@@ -48,6 +74,8 @@ def problems(answer: Answer) -> list[Problem]:
         if entry not in found:
             found.append(entry)
 
+    added = created_names(answer.program)
+
     def check(node: dict[str, Any]) -> str | None:
         props = node.get("props") or {}
         kind = node.get("typeName")
@@ -55,11 +83,11 @@ def problems(answer: Answer) -> list[Problem]:
             try:
                 paths.resolve(str(props.get("path") or ""))
             except paths.PathError as error:
-                return f"path {props.get('path')!r}: {error}"
+                return None if error.missing in added else f"path {props.get('path')!r}: {error}"
         if kind in {"MaterialPreview", "MaterialInputs"} and props.get("material"):
-            if props["material"] not in bpy.data.materials:
+            if props["material"] not in bpy.data.materials and props["material"] not in added:
                 return f"there is no material {props['material']!r}"
-        if kind == "SceneObject" and props.get("name") not in bpy.data.objects:
+        if kind == "SceneObject" and props.get("name") not in {*bpy.data.objects.keys(), *added}:
             return f"there is no object {props.get('name')!r}"
         if kind == "OperatorButton" and props.get("op") not in OPERATORS:
             return f"operator {props.get('op')!r} is not one of the allowed operators"

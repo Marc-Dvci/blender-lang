@@ -16,6 +16,8 @@ from typing import Any
 
 import bpy
 
+from .nodes import principled_node
+
 # "objects['Cube']" or 'objects["Cube"]' at the start of a path.
 _COLLECTION_ROOT = re.compile(r"""^(\w+)\[(['"])(.+?)\2\]""")
 # The last segment: ".identifier" or "[index]".
@@ -54,7 +56,15 @@ COLLECTIONS: dict[str, Callable[[], Any]] = {
 
 
 class PathError(ValueError):
-    """The path does not lead to a property this extension may draw."""
+    """The path does not lead to a property this extension may draw.
+
+    ``missing`` names the first item on the way that the scene does not have, such as a modifier a button of the
+    same answer is about to add.
+    """
+
+    def __init__(self, message: str, missing: str | None = None) -> None:
+        super().__init__(message)
+        self.missing = missing
 
 
 @dataclass(slots=True)
@@ -101,7 +111,7 @@ def _resolve_root(path: str, context: bpy.types.Context) -> tuple[Any, str]:
             raise PathError(f"unknown collection '{name}'")
         item = COLLECTIONS[name]().get(key)
         if item is None:
-            raise PathError(f"{name}['{key}'] does not exist")
+            raise PathError(f"{name}['{key}'] does not exist", missing=key)
         return item, path[match.end() :].lstrip(".")
     head, _, rest = path.partition(".")
     if head not in ROOTS:
@@ -119,8 +129,24 @@ _OBJECT_DATA = re.compile(r"""^(objects\[(['"]).+?\2\])\.(?!data\.)""")
 _DATA_COLLECTION = re.compile(r"""^((?:lights|cameras|meshes)\[(['"]).+?\2\])\.data\.""")
 
 
-def _alternatives(path: str) -> list[str]:
-    """The same path with the object/data step fixed, the slip a model makes most often.
+_KEY = re.compile(r'\["((?:[^"\\]|\\.)*)"\]')
+
+
+def _first_missing(owner: Any, path: str) -> str | None:
+    """The first quoted key along ``path`` that ``owner`` does not have."""
+    for match in _KEY.finditer(path):
+        try:
+            owner.path_resolve(path[: match.end()], False)
+        except ValueError:
+            return match.group(1)
+    return None
+
+
+_PRINCIPLED = re.compile(r'^((?:material|materials\[".+?"\])\.node_tree\.nodes)\["Principled BSDF[^"]*"\]')
+
+
+def _alternatives(path: str, context: bpy.types.Context) -> list[str]:
+    """The same path with one step put right: the object/data step, or the name of the Principled node.
 
     ``objects['Key'].energy`` means the light's energy (``objects['Key'].data.energy``) and
     ``lights['Key'].data.energy`` means ``lights['Key'].energy``.
@@ -130,6 +156,17 @@ def _alternatives(path: str) -> list[str]:
         out.append(_DATA_COLLECTION.sub(r"\1.", path, count=1))
     if _OBJECT_DATA.match(path):
         out.append(_OBJECT_DATA.sub(r"\1.data.", path, count=1))
+    match = _PRINCIPLED.match(path)
+    if match:
+        # Every material has its own name for this node, and one control can follow many materials.
+        try:
+            material = _resolve_root(path, context)[0]
+        except PathError:
+            return out
+        node = principled_node(material)
+        if node is not None:
+            name = node.name.replace('"', '\\"')
+            out.append(f'{match.group(1)}["{name}"]{path[match.end() :]}')
     return out
 
 
@@ -139,7 +176,7 @@ def resolve(path: str, context: bpy.types.Context | None = None) -> Binding:
     try:
         return _resolve(normalized, path, context)
     except PathError as error:
-        for alternative in _alternatives(normalized):
+        for alternative in _alternatives(normalized, context or bpy.context):
             try:
                 return _resolve(alternative, path, context)
             except PathError:
@@ -161,10 +198,16 @@ def _resolve(normalized: str, path: str, context: bpy.types.Context | None) -> B
     if parent_path:
         try:
             owner = owner.path_resolve(parent_path, False)
-        except ValueError as error:
-            raise PathError(f"'{parent_path}' does not resolve: {error}") from None
+        except ValueError:
+            missing = _first_missing(owner, parent_path)
+            where = getattr(owner, "name", "") or owner.bl_rna.name
+            raise PathError(f"'{where}' has no {missing or parent_path!r}", missing=missing) from None
+    if owner is None:
+        # An empty slot on the way: a camera with no focus object, an object with no parent.
+        raise PathError(f"'{parent_path}' is empty")
     if not hasattr(owner, "bl_rna") or prop not in owner.bl_rna.properties:
-        raise PathError(f"'{prop}' is not a property of {getattr(owner, 'bl_rna', owner).identifier}")
+        kind = owner.bl_rna.identifier if hasattr(owner, "bl_rna") else type(owner).__name__
+        raise PathError(f"'{prop}' is not a property of {kind}")
     rna = owner.bl_rna.properties[prop]
     if rna.type in {"POINTER", "COLLECTION"}:
         raise PathError(f"'{prop}' is a {rna.type.lower()}, not a value")

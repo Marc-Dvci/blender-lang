@@ -11,6 +11,7 @@ from typing import Any
 
 import bpy
 
+from ... import checks
 from ...scene import context as scene_context
 from ...scene import paths
 from .. import icons
@@ -60,6 +61,18 @@ def _error(ctx: DrawContext, message: str) -> None:
     row.label(text=message, icon="ERROR")
 
 
+def _absent(ctx: DrawContext, label: str, error: paths.PathError) -> None:
+    """A control whose property is not in the scene: it waits for a button of its answer, or says so in one line."""
+    if ctx.streaming:
+        return
+    row = ctx.layout.row()
+    row.enabled = False
+    if error.missing and error.missing in checks.created_names(ctx.answer.program):
+        row.label(text=f"{label}: waits for {error.missing}", icon="TIME")
+    else:
+        row.label(text=f"{label}: not on this selection", icon="INFO")
+
+
 # Scene properties work while the answer streams: they are the scene's own fields, like Blender's editors.
 @component("Prop")
 def prop(ctx: DrawContext, p: dict[str, Any]) -> None:
@@ -69,10 +82,14 @@ def prop(ctx: DrawContext, p: dict[str, Any]) -> None:
     try:
         binding = paths.resolve(path)
     except paths.PathError as error:
-        _error(ctx, f"{path}: {error}")
+        _absent(ctx, str(p.get("label") or path.rpartition(".")[2]), error)
         return
     label = str(p.get("label") or binding.label)
     row = ctx.layout.row()
+    if isinstance(binding.owner, bpy.types.NodeSocket) and binding.owner.is_linked:
+        # A texture or another node drives this input, so its own value has no effect.
+        row.enabled = False
+        label += " (linked)"
     options: dict[str, Any] = {"text": label, "slider": bool(p.get("slider"))}
     if binding.index >= 0:
         options["index"] = binding.index
@@ -87,7 +104,7 @@ def color_wheel(ctx: DrawContext, p: dict[str, Any]) -> None:
     try:
         binding = paths.resolve(path)
     except paths.PathError as error:
-        _error(ctx, f"{path}: {error}")
+        _absent(ctx, str(p.get("label") or "Colour"), error)
         return
     if binding.rna.type != "FLOAT" or binding.rna.subtype not in {"COLOR", "COLOR_GAMMA"}:
         _error(ctx, f"{path} is not a colour")

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import bpy
 
-from .. import preferences, replay
+from .. import replay
 from ..scene import studio
 from ..session import SESSION, redraw
 from . import pins
@@ -200,26 +200,23 @@ class BLENDERLANG_OT_studio(bpy.types.Operator):
 
 
 class BLENDERLANG_OT_pin(bpy.types.Operator):
-    """Keep these Principled inputs in preferences and follow the active material"""
+    """Keep these controls in the sidebar; they follow the active object and material"""
 
     bl_idname = "blender_lang.pin"
-    bl_label = "Pin material controls"
+    bl_label = "Pin controls"
 
     answer_id: bpy.props.StringProperty(options={"SKIP_SAVE"})  # type: ignore[valid-type]
     remove: bpy.props.BoolProperty(options={"SKIP_SAVE"})  # type: ignore[valid-type]
 
     def execute(self, context: bpy.types.Context) -> set[str]:
-        prefs = preferences.get(context)
         if self.remove:
-            prefs.pinned_material = ""
+            pins.remove(context)
         elif self.answer_id:
             answer = SESSION.find(self.answer_id)
-            names = pins.available(context, answer) if answer else []
-            if not names:
+            if answer is None or not pins.pin(context, answer):
                 return {"CANCELLED"}
-            prefs.pinned_material = "|".join(names)
-        SESSION.pin_enabled = bool(prefs.pinned_material)
-        context.preferences.is_dirty = True
+        else:
+            SESSION.pin_enabled = SESSION.pin is not None
         redraw()
         return {"FINISHED"}
 
@@ -247,40 +244,24 @@ class BLENDERLANG_OT_replay(bpy.types.Operator):
                     self.report({"WARNING"}, str(error))
                     return {"CANCELLED"}
                 SESSION.clear()
-                SESSION.replay(bound).ui["example"] = stem
+                SESSION.replay(bound)
                 redraw()
                 return {"FINISHED"}
         return {"CANCELLED"}
 
 
-class BLENDERLANG_OT_extend_glaze(bpy.types.Operator):
-    """Apply an offline OpenUI edit that adds a fifth material control"""
+class BLENDERLANG_OT_follow_up(bpy.types.Operator):
+    """Stream the recorded edit that follows this answer; it changes the panel in place"""
 
-    bl_idname = "blender_lang.extend_glaze"
-    bl_label = "Add Metallic"
+    bl_idname = "blender_lang.follow_up"
+    bl_label = "Play the next edit"
 
-    def execute(self, context: bpy.types.Context) -> set[str]:
-        answer = SESSION.answers[-1] if SESSION.answers else None
-        if not answer or not answer.in_scene() or answer.streaming or answer.ui.get("example") != "glaze":
+    answer_id: bpy.props.StringProperty()  # type: ignore[valid-type]
+
+    def execute(self, _context: bpy.types.Context) -> set[str]:
+        answer = SESSION.find(self.answer_id)
+        if answer is None or not answer.in_scene() or not SESSION.follow_up(answer):
             return {"CANCELLED"}
-        try:
-            bound = studio.bind(context.scene, dict(replay.examples())["glaze"])
-        except ValueError as error:
-            self.report({"WARNING"}, str(error))
-            return {"CANCELLED"}
-        if answer.program != bound.text:
-            return {"CANCELLED"}
-        # Reuse the exact bound path for this studio, including any numeric suffix.
-        rough = next(line for line in bound.text.splitlines() if line.startswith("rough = "))
-        metal = (
-            rough.replace("rough = ", "metal = ")
-            .replace("Roughness (lower = glossier)", "Metallic")
-            .replace("Roughness", "Metallic")
-        )
-        answer.base_program = bound.text
-        answer.text = "glazeCard = Card([glazeHead, tint, rough, coat, ior, metal])\n" + metal
-        answer.ui["example"] = "extended_glaze"
-        answer.update()
         redraw()
         return {"FINISHED"}
 
@@ -320,7 +301,7 @@ class BLENDERLANG_OT_save_recording(bpy.types.Operator):
 
 classes = (
     BLENDERLANG_OT_studio,
-    BLENDERLANG_OT_extend_glaze,
+    BLENDERLANG_OT_follow_up,
     BLENDERLANG_OT_pin,
     BLENDERLANG_OT_send,
     BLENDERLANG_OT_stop,

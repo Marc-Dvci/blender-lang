@@ -30,8 +30,6 @@ def _details(layout: bpy.types.UILayout, answer: Answer) -> None:
         if answer.stats.duration is not None:
             parts.append(f"done {answer.stats.duration:.2f} s")
     errors = answer.errors()
-    if errors and not answer.streaming:
-        parts.append(f"{len(errors)} error{'s' if len(errors) > 1 else ''}")
     if answer.repairs:
         # A problem counts as fixed only when the check after the repair no longer finds that same problem.
         key = lambda p: (p.get("code"), p.get("statementId"), p.get("message"))  # noqa: E731
@@ -46,10 +44,12 @@ def _details(layout: bpy.types.UILayout, answer: Answer) -> None:
         op = row.operator("blender_lang.save_recording", text="", icon="FILE_TICK", emboss=False)
         op.answer_id = answer.id
     if errors and not answer.streaming:
-        col = layout.column(align=True)
-        for error in errors[:6]:
+        # For whoever wants to know what the model got wrong; the answer itself draws around it.
+        header, col = layout.panel(f"blang_notes_{answer.id}", default_closed=True)
+        header.label(text=f"{len(errors)} note{'s' if len(errors) > 1 else ''} on this answer", icon="INFO")
+        for error in errors[:6] if col is not None else []:
             line = col.row()
-            line.alert = True
+            line.active = False
             line.label(
                 text=f"{error.get('code')}: {error.get('statementId') or ''} {error.get('message') or ''}"[
                     :120
@@ -69,6 +69,10 @@ def draw_answer(layout: bpy.types.UILayout, answer: Answer, width: float, show_d
         question = layout.row()
         question.active = False
         text.label(question, answer.prompt, width, icon="USER")
+    for edit in answer.edits:
+        row = layout.row()
+        row.active = False
+        text.label(row, edit, width, icon="ADD")
     body = layout.column()
     root = engine.root(answer.tree)
     if root is not None:
@@ -127,7 +131,7 @@ class BLENDERLANG_PT_main(bpy.types.Panel):
                 width,
                 dim=True,
             )
-        pins.draw(context, layout)
+        pins.draw(context, layout, width)
         if not SESSION.answers and not studio.is_studio(context.scene):
             self._welcome(layout, width)
         for index, answer in enumerate(SESSION.answers):
@@ -141,11 +145,13 @@ class BLENDERLANG_PT_main(bpy.types.Panel):
                 icon="USER",
             )
             if body is not None:
-                if last and not answer.streaming and not answer.error and answer.ui.get("example") == "glaze":
-                    body.operator("blender_lang.extend_glaze", text="Add Metallic (offline edit)", icon="ADD")
                 if last and pins.available(context, answer):
                     body.operator(
-                        "blender_lang.pin", text="Pin to active material", icon="UNPINNED"
+                        "blender_lang.pin", text="Pin these controls", icon="UNPINNED"
+                    ).answer_id = answer.id
+                if last and answer.followups and not answer.streaming and not answer.error:
+                    body.operator(
+                        "blender_lang.follow_up", text=answer.followups[0]["prompt"], icon="ADD"
                     ).answer_id = answer.id
                 draw_answer(body, answer, width, prefs.show_source)
         layout.separator()

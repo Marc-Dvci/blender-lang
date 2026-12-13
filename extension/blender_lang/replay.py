@@ -32,6 +32,8 @@ class Recording:
     notes: dict[str, Any] = field(default_factory=dict)
     # Edit-mode repairs that followed: {"problems": [...], "chunks": [[t, text], ...]}.
     repairs: list[dict[str, Any]] = field(default_factory=list)
+    # Edits asked for afterwards: {"prompt": ..., "chunks": [[t, text], ...]}.
+    followups: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def first_token(self) -> float | None:
@@ -57,6 +59,10 @@ class Recording:
                 {"problems": r["problems"], "chunks": [[round(t, 4), text] for t, text in r["chunks"]]}
                 for r in self.repairs
             ],
+            "followups": [
+                {"prompt": f["prompt"], "chunks": [[round(t, 4), text] for t, text in f["chunks"]]}
+                for f in self.followups
+            ],
         }
 
     @classmethod
@@ -75,6 +81,10 @@ class Recording:
                     "chunks": [(float(t), str(x)) for t, x in r["chunks"]],
                 }
                 for r in data.get("repairs") or []
+            ],
+            followups=[
+                {"prompt": str(f["prompt"]), "chunks": [(float(t), str(x)) for t, x in f["chunks"]]}
+                for f in data.get("followups") or []
             ],
         )
 

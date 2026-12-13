@@ -24,7 +24,7 @@ from .scene import context as scene_context
 _ids = itertools.count(1)
 
 # Edit-mode rounds an answer may use to fix problems found when it ends.
-MAX_REPAIRS = 1
+MAX_REPAIRS = 2
 
 
 def scene_id() -> Any:
@@ -64,6 +64,8 @@ class Answer:
     request: str = ""  # what was sent with the question (scene context included), reused by repairs
     recording: list[tuple[float, str]] = field(default_factory=list)
     repairs: list[dict[str, Any]] = field(default_factory=list)
+    followups: list[dict[str, Any]] = field(default_factory=list)  # recorded edits this answer can still play
+    edits: list[str] = field(default_factory=list)  # the questions whose edits are merged into it
     _actions: dict[str, ActionEntry] = field(default_factory=dict)
     _callbacks: dict[str, Callable[[], None]] = field(default_factory=dict)
     _validators: dict[tuple[str | None, str], tuple[Any, Callable[[], Any]]] = field(default_factory=dict)
@@ -162,7 +164,11 @@ class Session:
     """The sidebar conversation. One per Blender session."""
 
     def __init__(self) -> None:
+        # The pinned controls (ui/pins.py), the answer they follow and the names they were made for.
+        self.pin: Answer | None = None
         self.pin_enabled = False
+        self.pin_source = ""
+        self.pin_names = ("", "")
         self.answers: list[Answer] = []
         self.prompt_history: list[dict[str, str]] = []
 
@@ -195,6 +201,8 @@ class Session:
         answer = Answer(prompt=prompt)
         if edit_of is not None:
             answer.base_program = edit_of.program
+            if self.pin_source == edit_of.id:
+                self.pin_source = answer.id
             content += "\n\nCurrent program:\n" + edit_of.program
         self.answers.append(answer)
         answer.request = content
@@ -284,7 +292,7 @@ class Session:
 
     def replay(self, recording: replay.Recording, speed: float = 1.0) -> Answer:
         """Stream a recorded answer, and its repairs, with their original timing (no model or key)."""
-        answer = Answer(prompt=recording.prompt)
+        answer = Answer(prompt=recording.prompt, followups=list(recording.followups))
         self.answers.append(answer)
 
         def on_delta(text: str) -> None:
@@ -317,6 +325,28 @@ class Session:
 
         answer.replay_timers = replay.play_chunks(recording.chunks, on_delta, lambda: play_repair(0), speed)
         return answer
+
+    def follow_up(self, answer: Answer, speed: float = 1.0) -> bool:
+        """Stream the next recorded edit into an answer, as a live refinement merges into the one it edits."""
+        if self.busy or not answer.followups:
+            return False
+        step = answer.followups.pop(0)
+        answer.edits.append(str(step["prompt"]))
+        answer.base_program = answer.program
+        answer.text = ""
+        answer.streaming = True
+
+        def on_delta(text: str) -> None:
+            answer.text += text
+            answer.mark_dirty()
+
+        def on_done() -> None:
+            answer.streaming = False
+            answer.mark_dirty()
+
+        answer.replay_timers = replay.play_chunks(step["chunks"], on_delta, on_done, speed)
+        answer.mark_dirty()
+        return True
 
     def stop(self) -> None:
         """Stop every answer still arriving, from the network or from a recording."""

@@ -83,6 +83,15 @@ GROUP = {
         "- Use Mutation(...) with @Run for changes that need several steps (add a modifier, create a "
         "material, build a turntable); use Prop when the user should drag the value themselves.",
         "- Put Blender components inside Stack or Card children like any other component.",
+        "- When the user will tune values, put the card of controls right after the heading, and write its "
+        "statements first: a Prop works the moment its line arrives, so the user can start while you write the "
+        "rest. Buttons, previews and notes follow.",
+        "- In that card, the slider that matters most comes first and a ColorWheel last: a wheel is tall and "
+        "pushes what follows out of view.",
+        '- A Card takes its variant before its direction, unlike a Stack: Card([...], "sunk", "column", "s"). '
+        "Leave them out for a plain card.",
+        "- A control for something a button adds (a modifier, a light) is bound to its final name and placed "
+        "after that button. It wakes up once the button has run.",
     ],
 }
 
@@ -120,16 +129,17 @@ PREAMBLE = (
 EXAMPLES = [
     """Example — tuning a material bound to the scene (here a kettle with material "Steel"):
 
-root = Stack([head, look, finish, actions])
+root = Stack([head, finish, actions, look])
 head = CardHeader("Brushed steel", "Kettle · material Steel")
-look = MaterialPreview("Steel")
-finish = Card([CardHeader("Finish"), tint, rough, aniso])
-tint = ColorWheel("materials['Steel'].node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value", "Tint")
+finish = Card([rough, aniso, tint])
 rough = Prop("materials['Steel'].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value", "Roughness", true)
 aniso = Prop("materials['Steel'].node_tree.nodes['Principled BSDF'].inputs['Anisotropic'].default_value", "Brushing", true)
-actions = Buttons([inputs, frame])
-inputs = Button("Show every input", @ToAssistant("Show all inputs of Steel"), "secondary")
-frame = Button("Frame the kettle", Action([@SelectObjects(["Kettle"]), @FrameSelected()]), "secondary")""",
+tint = ColorWheel("materials['Steel'].node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value", "Tint")
+actions = Buttons([polish, frame])
+polish = Button("Polish it", @Run(polished), "primary")
+polished = Mutation("set_material", {objects: ["Kettle"], name: "Steel", roughness: 0.12, metallic: 1.0})
+frame = Button("Frame the kettle", Action([@SelectObjects(["Kettle"]), @FrameSelected()]), "secondary")
+look = MaterialPreview("Steel")""",
 ]
 
 TOOL_EXAMPLES = [
@@ -160,6 +170,8 @@ RULES = [
     "Use material.node_tree paths for reusable controls on the active material.",
     "Answer in English unless the user writes in another language.",
     "Keep titles short. One idea per Card.",
+    "A button that changes the scene runs its Mutation and nothing else: the user sees the change. Use "
+    "@ToAssistant only for a question that needs a new answer.",
     "When the user asks how to do something in Blender, give the controls that do it (Prop, OperatorButton, "
     "Mutation) rather than instructions about where to click.",
     "Light, camera and world settings: use the exact paths listed for them in the scene context (a light's "

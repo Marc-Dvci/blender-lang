@@ -12,7 +12,7 @@ import bpy
 from . import loop, preferences, session
 from .render import charts, fields, images
 from .render import components as _components  # noqa: F401 - registers every component's draw function
-from .ui import operators, panel
+from .ui import operators, panel, pins
 
 _CLASSES = (*preferences.classes, *operators.classes, *panel.classes)
 
@@ -27,9 +27,11 @@ def register() -> None:
     images.on_loaded(session.redraw)
     loop.register()
     session.register()
+    pins.register()
 
 
 def unregister() -> None:
+    pins.unregister()
     session.unregister()
     loop.unregister()
     images.unregister()

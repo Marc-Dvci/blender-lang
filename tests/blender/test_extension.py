@@ -196,6 +196,17 @@ class ExtensionTest(unittest.TestCase):
                 paths.resolve(bad)
         self.assertEqual(paths.resolve("objects['Mug'].location[2]").index, 2)
 
+    def test_a_path_through_an_empty_slot_or_a_plain_value_is_a_problem_not_a_crash(self) -> None:
+        paths = module("scene.paths")
+        for path in ("camera.data.dof.focus_object.location", "object.location.x.y", "object.name.upper"):
+            with self.subTest(path=path), self.assertRaises(paths.PathError):
+                paths.resolve(path)
+        answer = self.answer(
+            'root = Stack([f])\nf = Prop("camera.data.dof.focus_object.location", "Focus point")'
+        )
+        self.assertEqual([p["statementId"] for p in self.checks.problems(answer)], ["f"])
+        self.assertIn("Focus point: not on this selection", self.render(answer).texts())
+
     def test_typed_value_reaches_openui_state(self) -> None:
         answer = self.answer(
             'root = Stack([f])\nf = Form("f", Buttons([]), [FormControl("Name", Input("name"))])'
@@ -686,55 +697,118 @@ class ExtensionTest(unittest.TestCase):
             tools.add_modifier({"object": obj.name, "type": "DECIMATE", "settings": {"unknown": 1}})
         self.assertEqual(len(obj.modifiers), count)
 
-    def test_studio_pin_and_edit_survive_stream_and_selection(self) -> None:
-        original = bpy.context.scene
-        pins = module("ui.pins")
-        previous = original.objects["Mug"].active_material
+    def test_the_recorded_examples_fit_a_second_studio(self) -> None:
         self.assertEqual(bpy.ops.blender_lang.studio(), {"FINISHED"})
         try:
-            scene = bpy.context.scene
-            self.assertNotEqual(scene, original)
             records = dict(module("replay").examples())
+            self.assertEqual(sorted(records), ["glaze", "lighting", "slow-render", "turntable"])
             for name, rec in records.items():
-                rec = module("scene.studio").bind(scene, rec)
-                self.assertEqual([x[0] for x in rec.chunks], [x[0] for x in records[name].chunks])
-                program = rec.text
-                for repair in rec.repairs:
-                    program = self.engine.merge(program, "".join(c[1] for c in repair["chunks"]))
+                bound = module("scene.studio").bind(bpy.context.scene, rec)
+                self.assertEqual([x[0] for x in bound.chunks], [x[0] for x in rec.chunks])
+                program = bound.text
+                for step in [*bound.repairs, *bound.followups]:
+                    program = self.engine.merge(program, "".join(c[1] for c in step["chunks"]))
                 answer = self.answer(program)
                 self.settle(answer)
                 self.render(answer)
                 self.assertFalse(self.checks.problems(answer), name)
-            self.session.SESSION.clear()
-            rec = module("scene.studio").bind(scene, records["glaze"])
+        finally:
+            bpy.ops.blender_lang.studio(back=True)
+
+    def roughness(self, obj: Any) -> Any:
+        return module("scene.nodes").principled_node(obj.active_material).inputs["Roughness"]
+
+    def draw_pins(self) -> Layout:
+        pins = module("ui.pins")
+        pins.tick()
+        layout = Layout()
+        pins.draw(bpy.context, layout, 420.0)
+        return layout
+
+    def test_pinned_controls_are_an_openui_program_that_follows_the_selection(self) -> None:
+        original = bpy.context.scene
+        session = self.session.SESSION
+        self.assertEqual(bpy.ops.blender_lang.studio(), {"FINISHED"})
+        try:
+            roles = {obj.get("blender_lang_role"): obj for obj in bpy.context.scene.objects}
+            mug, clay = roles["Mug"], roles["Clay Sculpt"]
+            bpy.ops.blender_lang.select_object(name=mug.name)
+            rec = module("scene.studio").bind(bpy.context.scene, dict(module("replay").examples())["glaze"])
+            # Roughness has arrived and the rest of the answer has not: the control works and can be pinned.
             early = self.answer(rec.text.split("coat = ")[0], streaming=True)
-            self.render(early)
-            self.assertIn("Roughness", pins.available(bpy.context, early))
-            rough = pins.sockets(bpy.context)["Roughness"]
-            rough.default_value = 0.17
-            early.text = rec.text
-            early.streaming = False
-            early.update()
-            early.ui["example"] = "glaze"
-            self.assertEqual(bpy.ops.blender_lang.extend_glaze(), {"FINISHED"})
-            self.assertIn("Metallic", pins.available(bpy.context, early))
-            self.assertFalse(self.checks.problems(early))
-            self.assertAlmostEqual(rough.default_value, 0.17)
+            early.followups = list(rec.followups)
             self.assertEqual(bpy.ops.blender_lang.pin(answer_id=early.id), {"FINISHED"})
-            self.assertIn("Roughness", module("preferences").get().pinned_material)
-            self.session.SESSION.clear()
-            other = next(obj for obj in scene.objects if obj.get("blender_lang_role") == "Clay Sculpt")
-            bpy.ops.blender_lang.select_object(name=other.name)
-            layout = Layout()
-            pins.draw(bpy.context, layout)
-            self.assertEqual(len(layout.calls("prop")), 5)
-            pins.sockets(bpy.context)["Roughness"].default_value = 0.8
-            self.assertAlmostEqual(rough.default_value, 0.17)
-            self.assertEqual(original.objects["Mug"].active_material, previous)
+            self.assertEqual(len(self.draw_pins().calls("prop")), 1)
+            self.roughness(mug).default_value = 0.17
+            early.text, early.streaming = rec.text, False
+            early.update()
+            self.assertEqual(len(self.draw_pins().calls("prop")), 3)
+            # The recorded edit adds a slider to the answer, and to the pinned controls with it.
+            self.assertEqual(bpy.ops.blender_lang.follow_up(answer_id=early.id), {"FINISHED"})
+            while early.streaming:
+                self.loop._step()
+                time.sleep(0.005)
+            early.update()
+            self.assertFalse(self.checks.problems(early))
+            labels = [leaf["args"]["text"] for leaf in self.draw_pins().calls("prop")]
+            self.assertIn("Metallic", labels)
+            self.assertEqual(len(labels), 4)
+            # What is pinned is OpenUI Lang: no name of this mug is left in it.
+            saved = module("preferences").get().pinned_program
+            self.assertIn("root = Card([c1, c2, c3, c4]", saved)
+            self.assertIn('"material.node_tree', saved)
+            self.assertNotIn("Mug", saved)
+            # On another material whose shader node has another name, the same program edits that material.
+            session.clear()
+            bpy.ops.blender_lang.select_object(name=clay.name)
+            module("scene.nodes").principled_node(clay.active_material).name = "Skin shader"
+            owners = [leaf["args"]["data"] for leaf in self.draw_pins().calls("prop")]
+            self.assertIn(self.roughness(clay), owners)
+            self.assertAlmostEqual(self.roughness(mug).default_value, 0.17, places=5)
         finally:
             bpy.ops.blender_lang.pin(remove=True)
             bpy.ops.blender_lang.studio(back=True)
+        self.assertIsNone(session.pin)
         self.assertEqual(bpy.context.scene, original)
+
+    def test_pinned_controls_wait_for_a_click_after_another_file_opens(self) -> None:
+        preferences = module("preferences").get()
+        preferences.pinned_program = (
+            'root = Card([c1], "clear")\nc1 = Prop("object.location", "Place", false, false)'
+        )
+        try:
+            self.session.SESSION.pin_enabled = False
+            bpy.context.view_layer.objects.active = bpy.data.objects["Mug"]
+            layout = self.draw_pins()
+            self.assertIn(
+                "Enable controls for this file", [c["args"].get("text") for c in layout.calls("operator")]
+            )
+            self.assertFalse(layout.calls("prop")[0]["enabled"])
+            bpy.ops.blender_lang.pin()
+            self.assertTrue(self.draw_pins().calls("prop")[0]["enabled"])
+        finally:
+            bpy.ops.blender_lang.pin(remove=True)
+
+    def test_a_control_waits_for_what_a_button_of_its_answer_adds(self) -> None:
+        answer = self.answer(
+            'root = Stack([add, width, lamp, gone])\nadd = Button("Round the edges", @Run(bevel), "primary")\n'
+            'bevel = Mutation("add_modifier", {object: "Mug", type: "BEVEL", name: "Soft edge", settings: {width: 0.002}})\n'
+            "width = Prop(\"objects['Mug'].modifiers['Soft edge'].width\", \"Width\", true)\n"
+            'lamp = Prop("objects[\'Key\'].data.energy", "Key power")\n'
+            'gone = Prop("objects[\'Teapot\'].location", "Teapot")'
+        )
+        # The bevel is on its way, so only the teapot goes back to the model.
+        self.assertEqual([p["statementId"] for p in self.checks.problems(answer)], ["gone"])
+        layout = self.render(answer)
+        self.assertIn("Width: waits for Soft edge", layout.texts())
+        self.assertIn("Teapot: not on this selection", layout.texts())
+        self.assertEqual([leaf for leaf in layout.walk() if leaf["alert"]], [])
+        mug = bpy.data.objects["Mug"]
+        try:
+            self.click(answer, "Round the edges")
+            self.assertIn("Width", [c["args"].get("text") for c in self.render(answer).calls("prop")])
+        finally:
+            mug.modifiers.remove(mug.modifiers["Soft edge"])
 
     def test_live_studio_changes_and_turntable_result(self) -> None:
         bpy.ops.blender_lang.studio()

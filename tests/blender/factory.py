@@ -44,15 +44,23 @@ for name, record in examples.items():
                 else "".join(c[1] for c in bound.repairs[0]["chunks"])
             )
         ).startswith(answer.text)
-        if name == "glaze" and first is None and "Roughness" in get("ui.pins").available(bpy.context, answer):
+        if name == "glaze" and first is None and "Roughness" in get("ui.pins").program(answer, ("", "")):
             first = round(time.monotonic() - t, 2)
-            get("ui.pins").sockets(bpy.context)["Roughness"].default_value = 0.25
+            mug = next(o for o in scene.objects if o.get("blender_lang_role") == "Mug")
+            rough = get("scene.nodes").principled_node(mug.active_material).inputs["Roughness"]
+            rough.default_value = 0.25
         time.sleep(min(interval, 1 / 60))
     for _ in range(10):
         loop._step()
     assert not answer.streaming and answer.program == expected
     if name == "glaze":
-        assert first and abs(get("ui.pins").sockets(bpy.context)["Roughness"].default_value - 0.25) < 1e-6
+        assert first and abs(rough.default_value - 0.25) < 1e-6
+        # The edit that follows adds a control and leaves the value set during the stream.
+        assert bpy.ops.blender_lang.follow_up(answer_id=answer.id) == {"FINISHED"}
+        while answer.streaming:
+            time.sleep(min(loop._step(), 1 / 60))
+        loop._step()
+        assert "Metallic" in answer.program and abs(rough.default_value - 0.25) < 1e-6
     issues = get("checks").problems(answer)
     print(
         bpy.app.version_string,

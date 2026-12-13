@@ -1,83 +1,181 @@
-"""Reuse selected Principled inputs with the active material. Save socket names only."""
+"""Pinned controls: an answer's own controls, kept as a small OpenUI program that follows the selection.
+
+Pinning collects the controls an answer bound to the scene and writes them as a new OpenUI Lang program. A path that
+named the active material or object (``materials['Mug Glaze']``) starts at ``material`` or ``object`` instead, so the
+same program works on whatever is selected next. It is rendered like any answer, by the same runtime and the same draw
+functions, and saved in the preferences as text. While the answer it came from lives, a control added by an edit joins
+the pinned ones.
+"""
 
 from __future__ import annotations
 
+import json
+import re
 from typing import Any
 
-from .. import engine, preferences
+import bpy
+
+from .. import checks, engine, loop, preferences
+from ..render import draw as drawing
+from ..render.context import DrawContext
 from ..scene import paths, studio
-from ..scene.context import PRINCIPLED_INPUTS, principled_node
-from ..session import SESSION
+from ..scene.nodes import principled_node
+from ..session import SESSION, Answer, redraw
+
+_ROOT = re.compile(r"""^(objects|materials)\[(['"])(.+?)\2\]""")
+_seen: tuple[Any, ...] = ()
 
 
-def sockets(context: Any) -> dict[str, Any]:
-    obj = context.view_layer.objects.active
-    mat = obj.active_material if obj else None
-    node = principled_node(mat)
-    if node is None or mat.library or mat.node_tree.library:
-        return {}
-    return {name: node.inputs[name] for name in PRINCIPLED_INPUTS if name in node.inputs}
+def active(context: Any) -> tuple[Any, Any]:
+    """The active object and its material."""
+    obj = context.view_layer.objects.active if context.view_layer else None
+    return obj, obj.active_material if obj is not None else None
 
 
-def available(context: Any, answer: Any) -> list[str]:
-    controls = sockets(context)
-    names: list[str] = []
+def _follow(path: str, names: tuple[str, str]) -> str:
+    """The path with the object or material it was made for replaced by the active one."""
+    match = _ROOT.match(path.strip())
+    if match and match.group(3) == names[match.group(1) == "materials"]:
+        return match.group(1)[:-1] + path.strip()[match.end() :]
+    return path.strip()
+
+
+def program(answer: Answer, names: tuple[str, str]) -> str:
+    """The controls of ``answer`` as an OpenUI program, or "" when it has none that the scene can show."""
+    controls: dict[str, dict[str, Any]] = {}
+    waiting = checks.created_names(answer.program)
 
     def walk(item: Any) -> None:
         if isinstance(item, list | tuple):
             for child in item:
                 walk(child)
-        if not isinstance(item, dict):
+        if not engine.is_element(item):
             return
         props = item.get("props") or {}
-        if item.get("typeName") in {"Prop", "ColorWheel"}:
+        path = str(props.get("path") or "")
+        if item.get("typeName") in {"Prop", "ColorWheel"} and path:
             try:
-                binding = paths.resolve(str(props.get("path") or ""))
-            except paths.PathError:
-                return
-            for name, socket in controls.items():
-                if binding.owner == socket and binding.prop == "default_value" and name not in names:
-                    names.append(name)
+                paths.resolve(path)
+            except paths.PathError as error:
+                if error.missing not in waiting:
+                    return
+            controls.setdefault(_follow(path, names), props)
         for value in props.values():
             walk(value)
 
-    if controls and answer.in_scene():
-        walk(engine.root(answer.tree))
-    return names
+    walk(engine.root(answer.tree))
+    if not controls:
+        return ""
+    lines = [f'root = Card([{", ".join(f"c{i + 1}" for i in range(len(controls)))}], "clear")']
+    for index, (path, props) in enumerate(controls.items(), start=1):
+        # A colour wheel becomes its colour field: pinned controls stay a few rows high.
+        values = [path, str(props.get("label") or ""), bool(props.get("slider")), bool(props.get("expand"))]
+        lines.append(f"c{index} = Prop({', '.join(json.dumps(v, ensure_ascii=False) for v in values)})")
+    return "\n".join(lines)
 
 
-def draw(context: Any, layout: Any) -> None:
-    saved = preferences.get(context).pinned_material
-    if not saved:
+def names_of(context: Any) -> tuple[str, str]:
+    obj, material = active(context)
+    return (obj.name if obj else "", material.name if material else "")
+
+
+def available(context: Any, answer: Answer) -> bool:
+    """Whether this answer has controls to pin that are not pinned already."""
+    if SESSION.pin_source == answer.id or not answer.in_scene():
+        return False
+    return bool(program(answer, names_of(context)))
+
+
+def show(text: str) -> None:
+    """Render a pinned program, or remove it when it is empty."""
+    if SESSION.pin is not None:
+        engine.dispose(SESSION.pin)
+    SESSION.pin = None
+    if text:
+        SESSION.pin = Answer(prompt="Pinned controls", text=text, streaming=False)
+        SESSION.pin.update()
+
+
+def pin(context: Any, answer: Answer) -> bool:
+    global _seen
+    names = names_of(context)
+    text = program(answer, names)
+    if not text:
+        return False
+    _save(context, text)
+    SESSION.pin_source, SESSION.pin_names, SESSION.pin_enabled = answer.id, names, True
+    _seen = ()
+    return True
+
+
+def remove(context: Any) -> None:
+    _save(context, "")
+    SESSION.pin_source, SESSION.pin_enabled = "", False
+
+
+def _save(context: Any, text: str) -> None:
+    preferences.get(context).pinned_program = text
+    context.preferences.is_dirty = True
+    show(text)
+
+
+def tick() -> bool:
+    """After every loop step: show what the preferences hold, and take in what the source answer gained."""
+    global _seen
+    saved = preferences.get().pinned_program
+    if saved != (SESSION.pin.text if SESSION.pin else ""):
+        show(saved)
+        redraw()
+    source = SESSION.find(SESSION.pin_source) if SESSION.pin_source else None
+    if source is None or not source.in_scene():
+        return False
+    state = (source.id, len(source.text), len(source.base_program or ""), source.streaming)
+    if state != _seen:
+        _seen = state
+        text = program(source, SESSION.pin_names)
+        if text and text != saved:
+            _save(bpy.context, text)
+            redraw()
+    return False
+
+
+def draw(context: Any, layout: Any, width: float) -> None:
+    answer = SESSION.pin
+    if answer is None:
         return
     box = layout.box()
     row = box.row()
-    row.label(text="Active material", icon="PINNED")
+    row.label(text="Pinned controls", icon="PINNED")
     row.operator("blender_lang.pin", text="", icon="X").remove = True
     if studio.is_studio(context.scene):
         row = box.row(align=True)
         for obj in context.scene.objects:
             if obj.get("blender_lang_role") in ("Mug", "Clay Sculpt"):
                 row.operator("blender_lang.select_object", text=obj.name).name = obj.name
-    controls = sockets(context)
-    if not controls:
-        box.label(text="Select a local Principled material", icon="INFO")
-        return
-    obj = context.view_layer.objects.active
-    mat = obj.active_material
-    box.label(text=f"{obj.name} / {mat.name}", icon="MATERIAL")
-    if mat.users > 1:
-        box.label(text=f"Shared material ({mat.users} users)", icon="LINKED")
+    obj, material = active(context)
+    if '"material.' in answer.text:
+        if principled_node(material) is None:
+            box.label(text="Select an object with a Principled material", icon="INFO")
+            return
+        box.label(text=f"{obj.name} / {material.name}", icon="MATERIAL")
+        if material.users > 1:
+            box.label(text=f"Shared material ({material.users} users)", icon="LINKED")
+    elif '"object.' in answer.text:
+        if obj is None:
+            box.label(text="Select an object", icon="INFO")
+            return
+        box.label(text=obj.name, icon="OBJECT_DATA")
     if not SESSION.pin_enabled:
         box.operator("blender_lang.pin", text="Enable controls for this file", icon="UNLOCKED")
-    for name in saved.split("|"):
-        if name in controls:
-            socket = controls[name]
-            row = box.row()
-            row.enabled = SESSION.pin_enabled and not socket.is_linked
-            row.prop(
-                socket,
-                "default_value",
-                text=name + (" (linked)" if socket.is_linked else ""),
-                slider=socket.type == "VALUE",
-            )
+    column = box.column()
+    column.enabled = SESSION.pin_enabled
+    drawing.draw_value(DrawContext(answer=answer, layout=column, width=width), engine.root(answer.tree))
+
+
+def register() -> None:
+    loop.add_tick_hook(tick)
+
+
+def unregister() -> None:
+    loop.remove_tick_hook(tick)
+    show("")

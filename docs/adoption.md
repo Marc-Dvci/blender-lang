@@ -34,7 +34,7 @@ return a dictionary. A button can run it using @Run. Read its status, error and 
 
 The [gallery](../extension/blender_lang/examples/gallery.oui) exercises the library. Each group links to its draw functions.
 
-| Components | Behavior and limits |
+| Components | Behavior |
 |---|---|
 | [Stack, Separator, Tabs, TabItem, Accordion, AccordionItem, Steps, StepsItem, Carousel, Modal](../extension/blender_lang/render/components/layout.py) | Rows, columns, panels and page controls. Modal stays inside the sidebar. |
 | [Card, CardHeader, TextContent, InlineHeader, MarkDownRenderer, Callout, TextCallout, Label, CodeBlock](../extension/blender_lang/render/components/content.py) | Text wraps inside the panel. Markdown uses Blender labels and code uses the text editor. |
@@ -48,4 +48,4 @@ The [gallery](../extension/blender_lang/examples/gallery.oui) exercises the libr
 | [Tag, TagBlock, Icon, EntityList, ListBlock, ListItem](../extension/blender_lang/render/components/data.py) | Rows and labels use the available Blender icons. |
 | [Text, BoldText, IconText, ImageText, ImageTextLarge, MetricIndicatorInline, MetricIndicatorWithStrikethrough](../extension/blender_lang/render/components/cards.py) | Compact labels and previews use Blender theme styling. |
 | [SnippetCardBlock, SnippetCardItem, OverviewCardBlock, OverviewCardItem, ContextCardBlock, ContextCardItem, CompositeCardBlock, CompositeCardItem, VisualCardBlock, VisualCardItem](../extension/blender_lang/render/components/cards.py) | Boxes combine each item and its action. Carousel mode pages one item at a time. |
-| [Prop, ColorWheel, MaterialPreview, MaterialInputs, SceneObject, OperatorButton](../extension/blender_lang/render/components/blender.py) | RNA controls bind to scene data. Buttons require an allowed operator and valid Blender context. |
+| [Prop, ColorWheel, MaterialPreview, MaterialInputs, SceneObject, OperatorButton](../extension/blender_lang/render/components/blender.py) | RNA controls bind to scene data and can be pinned. A control waits for what a button of its answer adds. Buttons require an allowed operator and valid Blender context. |

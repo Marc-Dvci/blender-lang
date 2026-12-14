@@ -20,9 +20,9 @@ Blender 5.2; a script moves the sliders.
 [Components](#every-component-drawn-in-blender) · [Safety](#what-an-answer-can-and-cannot-do) · [Developer guide](docs/adoption.md)
 
 <p align="center">
-  <a href="https://youtu.be/mznGFhJC00s"><img src="docs/film.png" width="860" alt="The Blender Lang demo film: a question streams into Blender's sidebar as a native panel bound to the mug's material, a scene query fills a table and a chart, a turntable answer repairs itself in OpenUI's edit mode, then the conformance and streaming figures. Play button: watch it on YouTube."></a>
+  <a href="https://youtu.be/-rqGJvhTG5I"><img src="docs/film.png" width="860" alt="The Blender Lang demo film: the glaze answer streams into Blender's sidebar and its first slider works while the rest arrives, the controls are pinned, an edit adds a slider, the same controls turn the clay sculpt to metal, and undo brings it back. Play button: watch it on YouTube."></a>
 </p>
-<p align="center"><a href="https://youtu.be/mznGFhJC00s">Watch the version 1.0 demo film</a> (1 min 52 s)</p>
+<p align="center"><a href="https://youtu.be/-rqGJvhTG5I">Watch the demo film</a> (1 min 12 s)</p>
 
 | | |
 |---|---|
@@ -47,7 +47,7 @@ Blender 5.2; a script moves the sliders.
 
 ## See it work
 
-The film, the render clip and the turntable clip were made with version 1.0.
+The render clip and the turntable clip were made with version 1.0.
 
 | Why is this scene slow? | Make a turntable of the mug |
 |---|---|

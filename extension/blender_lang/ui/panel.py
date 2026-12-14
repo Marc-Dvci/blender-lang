@@ -119,10 +119,9 @@ class BLENDERLANG_PT_main(bpy.types.Panel):
             layout.operator_menu_enum(
                 "blender_lang.replay", "recording", text="Replay an example", icon="PLAY"
             )
-            if not SESSION.answers:
-                layout.operator(
-                    "blender_lang.replay", text="Try the glaze controls", icon="MATERIAL"
-                ).recording = "glaze"
+            layout.operator(
+                "blender_lang.replay", text="Try the glaze controls", icon="MATERIAL"
+            ).recording = "glaze"
         else:
             layout.operator("blender_lang.studio", text="Try in a new demo scene", icon="SCENE_DATA")
             text.label(
@@ -145,7 +144,7 @@ class BLENDERLANG_PT_main(bpy.types.Panel):
                 icon="USER",
             )
             if body is not None:
-                if last and pins.available(context, answer):
+                if last and not answer.streaming and pins.available(context, answer):
                     body.operator(
                         "blender_lang.pin", text="Pin these controls", icon="UNPINNED"
                     ).answer_id = answer.id

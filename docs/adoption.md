@@ -10,12 +10,14 @@ def selection_size(_args):
 
 
 QUERIES["selection_size"] = selection_size
-TOOL_SPECS.append({
-    "name": "selection_size",
-    "description": "Count selected objects",
-    "inputSchema": _obj({}),
-    "outputSchema": _obj({"count": _NUM}),
-})
+TOOL_SPECS.append(
+    {
+        "name": "selection_size",
+        "description": "Count selected objects",
+        "inputSchema": _obj({}),
+        "outputSchema": _obj({"count": _NUM}),
+    }
+)
 ~~~
 
 Rebuild the extension. A panel can now ask for the count and refresh it on demand.

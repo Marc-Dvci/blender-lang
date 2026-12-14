@@ -24,6 +24,8 @@ from ..session import SESSION, Answer, redraw
 
 _ROOT = re.compile(r"""^(objects|materials)\[(['"])(.+?)\2\]""")
 _seen: tuple[Any, ...] = ()
+# The last answer ``available`` was asked about: its state key, its tree and the result.
+_available: tuple[tuple[Any, ...], Any, bool] | None = None
 
 
 def active(context: Any) -> tuple[Any, Any]:
@@ -80,10 +82,28 @@ def names_of(context: Any) -> tuple[str, str]:
 
 
 def available(context: Any, answer: Answer) -> bool:
-    """Whether this answer has controls to pin that are not pinned already."""
+    """Whether this answer has controls to pin that are not pinned already.
+
+    The panel asks on every redraw, so the last answer is kept with the state it was computed for.
+    """
+    global _available
     if SESSION.pin_source == answer.id or not answer.in_scene():
         return False
-    return bool(program(answer, names_of(context)))
+    names = names_of(context)
+    key = (
+        answer.id,
+        id(answer.tree),
+        len(answer.text),
+        len(answer.base_program or ""),
+        names,
+        SESSION.pin_source,
+    )
+    if _available is not None and _available[0] == key:
+        return _available[2]
+    result = bool(program(answer, names))
+    # The tree is held too, so its id cannot be reused by a newer tree while this entry is kept.
+    _available = (key, answer.tree, result)
+    return result
 
 
 def show(text: str) -> None:

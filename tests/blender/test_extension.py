@@ -316,6 +316,66 @@ class ExtensionTest(unittest.TestCase):
         self.assertIn(("f", "name"), answer.field_errors)
         self.assertEqual(len(self.session.SESSION.answers), 1)
 
+    def test_a_field_an_edit_removes_stops_blocking_the_form(self) -> None:
+        send = 'Button("Send", @SelectObjects(["Table"]), "primary")'
+        name = 'FormControl("Name", Input("name", "", "text", {required: true}))'
+        email = 'FormControl("Email", Input("email", "", "text", {required: true}))'
+        answer = self.answer(f'root = Stack([f])\nf = Form("f", Buttons([{send}]), [{name}, {email}])')
+        self.render(answer)
+        self.assertFalse(answer.press(self.button_key(answer, "Send")))
+        # An edit of this answer, as a repair or a recorded refinement makes one, removes the email field.
+        answer.base_program = answer.program
+        answer.text = f'f = Form("f", Buttons([{send}]), [{name}])'
+        answer.update()
+        # The name is typed in, as a user would type it.
+        field = self.render(answer).calls("prop")[0]
+        setattr(bpy.context.window_manager.blender_lang_fields, field["args"]["prop"], "Ada")
+        self.assertTrue(answer.press(self.button_key(answer, "Send")))
+
+    def test_a_rule_an_edit_removes_stops_blocking_the_form(self) -> None:
+        send = 'Button("Send", @SelectObjects(["Table"]), "primary")'
+        answer = self.answer(
+            f'root = Stack([f])\nf = Form("f", Buttons([{send}]), '
+            '[FormControl("Email", Input("email", "", "text", {required: true}))])'
+        )
+        self.render(answer)
+        self.assertFalse(answer.press(self.button_key(answer, "Send")))
+        # The edit keeps the field and drops its rule.
+        answer.base_program = answer.program
+        answer.text = f'f = Form("f", Buttons([{send}]), [FormControl("Email", Input("email", "", "text"))])'
+        answer.update()
+        self.render(answer)
+        self.assertNotIn(("f", "email"), answer.field_errors)
+        self.assertTrue(answer.press(self.button_key(answer, "Send")))
+
+    def test_a_button_waits_while_its_answer_streams(self) -> None:
+        answer = self.answer(
+            'root = Stack([b])\n$n = [64]\nb = Button("Max", @Set($n, [128]))', streaming=True
+        )
+        self.render(answer)
+        key = self.button_key(answer, "Max")
+        self.assertFalse(answer.press(key))
+        self.assertEqual(answer.view.store.get("$n"), [64])
+        answer.streaming = False
+        answer.update()
+        self.render(answer)
+        self.assertTrue(answer.press(key))
+        self.settle(answer)
+        self.assertEqual(answer.view.store.get("$n"), [128])
+
+    def test_a_rule_in_a_closed_panel_survives_a_redraw(self) -> None:
+        # Only the first accordion item starts open, so the form in the second is not drawn. A panel that was
+        # open registers its rule during the draw; here it is registered by hand, and update() must keep it.
+        answer = self.answer(
+            'root = Accordion([AccordionItem("one", "One", [t]), AccordionItem("two", "Two", [f])])\n'
+            't = TextContent("Hi")\n'
+            'f = Form("f", Buttons([]), [FormControl("Name", Input("name", "", "text", {required: true}))])'
+        )
+        answer.register_validator("f", "name", {"required": True}, lambda: "")
+        answer.update()
+        self.assertFalse(answer.validate_form("f"))
+        self.assertIn(("f", "name"), answer.field_errors)
+
     def test_a_date_field_accepts_only_real_calendar_days(self) -> None:
         for value, warned in (
             ("2026-02-28", False),
@@ -788,6 +848,23 @@ class ExtensionTest(unittest.TestCase):
             self.assertTrue(self.draw_pins().calls("prop")[0]["enabled"])
         finally:
             bpy.ops.blender_lang.pin(remove=True)
+
+    def test_the_pin_button_check_is_worked_out_once_per_state(self) -> None:
+        answer = self.answer('root = Stack([p])\np = Prop("scene.render.resolution_x", "Width")')
+        pins = module("ui.pins")
+        with patch(f"{MODULE}.ui.pins.checks.created_names", wraps=self.checks.created_names) as created:
+            self.assertTrue(pins.available(bpy.context, answer))
+            self.assertTrue(pins.available(bpy.context, answer))
+            self.assertEqual(created.call_count, 1)
+            # A new state (more text, then a new tree) is worked out again.
+            answer.text += "\n"
+            answer.update()
+            self.assertTrue(pins.available(bpy.context, answer))
+            self.assertEqual(created.call_count, 2)
+            answer.text = 'root = Stack([t])\nt = TextContent("Hi")'
+            answer.update()
+            self.assertFalse(pins.available(bpy.context, answer))
+            self.assertEqual(created.call_count, 3)
 
     def test_a_control_waits_for_what_a_button_of_its_answer_adds(self) -> None:
         answer = self.answer(

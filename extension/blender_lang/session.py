@@ -86,7 +86,16 @@ class Answer:
         if self._runtime is None:
             self._runtime = engine.new_runtime(self, on_change=self.mark_dirty)
         self.tree, self.view = engine.render(self._runtime, self.program, self.streaming)
+        if self._validators or self.field_errors:  # nothing to forget while an answer first streams in
+            self._forget_fields_gone(engine.field_names(self.tree))
         self._dirty = False
+
+    def _forget_fields_gone(self, present: set[tuple[str | None, str]]) -> None:
+        """Drop the rules of fields an edit removed or left without rules (a collapsed panel keeps its fields)."""
+        for key in [key for key in self._validators if key not in present]:
+            del self._validators[key]
+        for key in [key for key in self.field_errors if key not in present]:
+            del self.field_errors[key]
 
     def mark_dirty(self) -> None:
         self._dirty = True
@@ -147,7 +156,13 @@ class Answer:
         return self.scene_key == scene_id()
 
     def press(self, key: str) -> bool:
-        """Run the action of the button registered under ``key``. False when validation stopped it."""
+        """Run the action of the button registered under ``key``.
+
+        False while the answer streams (its buttons wait for the whole answer), when the button is unknown,
+        or when validation stopped it.
+        """
+        if self.streaming:
+            return False
         entry = self._actions.get(key)
         if entry is None or self.view is None or not self.in_scene():
             return False

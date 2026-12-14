@@ -178,6 +178,49 @@ def statement_count(tree: Any) -> int:
     return len(seen)
 
 
+# The form components that register a validator, with the name forms.py gives a field that has none.
+FIELD_DEFAULT_NAMES: dict[str, str] = {
+    "Input": "input",
+    "TextArea": "input",
+    "Select": "select",
+    "DatePicker": "date",
+    "Slider": "slider",
+    "CheckBoxGroup": "group",
+    "SwitchGroup": "group",
+    "RadioGroup": "radio",
+    "Chips": "choice",
+    "OptionCards": "choice",
+}
+
+
+def field_names(tree: Any) -> set[tuple[str | None, str]]:
+    """The (form, name) of every form field in the tree that declares rules, drawn or not.
+
+    A collapsed panel keeps its fields in the tree, so their rules stay. A field an edit removed, or whose rules an
+    edit removed, is not in the set.
+    """
+    names: set[tuple[str | None, str]] = set()
+
+    def walk(value: Any, form: str | None) -> None:
+        if isinstance(value, list | tuple):
+            for item in value:
+                walk(item, form)
+            return
+        if not is_element(value):
+            return
+        props = value.get("props") or {}
+        kind = value.get("typeName")
+        if kind == "Form":
+            form = str(props.get("name") or "form")
+        elif kind in FIELD_DEFAULT_NAMES and props.get("rules"):
+            names.add((form, str(props.get("name") or FIELD_DEFAULT_NAMES[kind])))
+        for prop in props.values():
+            walk(prop, form)
+
+    walk(root(tree), None)
+    return names
+
+
 def errors(runtime: Runtime) -> list[dict[str, Any]]:
     return runtime.errors
 

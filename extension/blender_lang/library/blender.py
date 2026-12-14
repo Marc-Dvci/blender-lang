@@ -1,6 +1,6 @@
 """The Blender group: components, actions, examples and rules added to OpenUI's default library.
 
-Everything here is data. ``engine.build_library`` merges it into the default library's LibrarySpec,
+Everything here is data. ``library.library_spec()`` merges it into the default library's LibrarySpec,
 and the system prompt is generated from the merged spec by the same code path as OpenUI's own.
 """
 

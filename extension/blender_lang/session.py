@@ -71,6 +71,7 @@ class Answer:
     _validators: dict[tuple[str | None, str], tuple[Any, Callable[[], Any]]] = field(default_factory=dict)
     _runtime: Any = None
     _dirty: bool = True
+    _merged: tuple[str, str, str] | None = None  # the base, the edit and the program they make
 
     # ─── rendering ─────────────────────────────────────────────────────────
 
@@ -79,7 +80,10 @@ class Answer:
         """The program the renderer sees: the streamed text, or the earlier answer with it merged in."""
         if self.base_program is None:
             return self.text
-        return engine.merge(self.base_program, self.text)
+        # Read several times a redraw, so the merge is kept until one of its two texts changes.
+        if self._merged is None or self._merged[:2] != (self.base_program, self.text):
+            self._merged = (self.base_program, self.text, engine.merge(self.base_program, self.text))
+        return self._merged[2]
 
     def update(self) -> None:
         """Render the latest text (called after chunks arrive and when state changes)."""
@@ -421,7 +425,7 @@ def _halt(answer: Answer) -> None:
 
 
 def open_in_browser(url: str) -> None:
-    """Hand a web link to the system's browser (the one place an answer reaches outside Blender)."""
+    """Hand a web link to the system's browser (the only action that opens something outside Blender)."""
     bpy.ops.wm.url_open(url=url)
 
 

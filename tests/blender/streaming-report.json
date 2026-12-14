@@ -5,8 +5,8 @@
   "frames": 385,
   "characters": 8847,
   "chunk_characters": 23,
-  "median_ms": 4.49,
-  "p95_ms": 21.5
+  "median_ms": 4.32,
+  "p95_ms": 9.45
  },
  "5.2.1 LTS": {
   "os": "win32",
@@ -14,7 +14,7 @@
   "frames": 385,
   "characters": 8847,
   "chunk_characters": 23,
-  "median_ms": 5.35,
-  "p95_ms": 10.2
+  "median_ms": 4.38,
+  "p95_ms": 9.23
  }
 }

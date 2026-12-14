@@ -407,6 +407,16 @@ class ExtensionTest(unittest.TestCase):
         self.assertIn("Kept", texts)
         self.assertNotIn("Old", texts)
 
+    def test_an_edited_program_is_merged_once_per_change(self) -> None:
+        edit = self.session.Answer(prompt="refine", base_program='root = Stack([t])\nt = TextContent("Old")')
+        edit.text = 't = TextContent("New")'
+        with patch.object(self.engine, "merge", wraps=self.engine.merge) as merge:
+            self.assertEqual(edit.program, edit.program)
+            self.assertEqual(merge.call_count, 1)
+            edit.text = 't = TextContent("Newer")'
+            self.assertIn("Newer", edit.program)
+            self.assertEqual(merge.call_count, 2)
+
     def test_problems_name_the_statements_a_repair_must_fix(self) -> None:
         answer = self.answer(
             'root = Stack([a, b, c, d])\na = Prop("scene.render.use_denoise", "Denoise")\n'

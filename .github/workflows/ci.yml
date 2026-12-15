@@ -79,7 +79,7 @@ jobs:
         run: python -m pip install hatchling
       - name: Build, install and test the extension
         run: python scripts/blender_tests.py --blender "$BLENDER"
-      - name: Replay all four examples in a factory file at recorded speed
+      - name: Replay all five examples in a factory file at recorded speed
         env:
           BLENDER_USER_RESOURCES: ${{ github.workspace }}/.blender-user
         run: '"$BLENDER" -b --factory-startup --python-exit-code 1 -P tests/blender/factory.py'

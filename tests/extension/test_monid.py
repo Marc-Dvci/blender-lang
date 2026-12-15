@@ -192,9 +192,21 @@ def test_a_refused_key_is_said_in_one_sentence_without_the_key(service: Any) -> 
 
 def test_only_https_files_of_the_right_kind_are_taken() -> None:
     output = {"a": "http://files.example/x.glb", "b": ["https://files.example/y.png", {"c": GLB}]}
-    assert list(monid.links(output, (".glb",))) == [GLB]
+    assert list(monid.files(output, (".glb",))) == [(GLB, ".glb")]
     with pytest.raises(monid.MonidError, match="not https"):
         monid.download("http://files.example/x.glb", "unused")
+
+
+def test_a_bare_link_is_known_by_its_content_type() -> None:
+    # What an image maker returned on 15 December 2026, with its link shortened.
+    image = {
+        "download_link": "https://sfs.monid.ai/t3IS?e=1",
+        "content_type": "image/jpeg",
+        "link_expires_at": "x",
+    }
+    output = {"status": "completed", "image_count": 1, "image": image}
+    assert list(monid.files(output, (".png", ".jpg"))) == [("https://sfs.monid.ai/t3IS?e=1", ".jpg")]
+    assert list(monid.files(output, (".glb",))) == []
 
 
 @pytest.mark.parametrize(("value", "text"), [(0.2, "$0.20"), (0.0035, "$0.0035"), (1, "$1.00"), (0, "$0.00")])

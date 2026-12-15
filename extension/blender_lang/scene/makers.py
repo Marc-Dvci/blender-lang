@@ -16,7 +16,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse
 
 import bpy
 from mathutils import Matrix, Vector
@@ -156,7 +155,7 @@ async def _make(
             )
         making.text = f"{maker.name} makes {label}"
         made = await asyncio.to_thread(client.make, maker, kind, making.stop.is_set)
-        path = _folder() / f"{made.run_id or int(time.time())}{Path(urlparse(made.url).path).suffix}"
+        path = _folder() / f"{made.run_id or int(time.time())}{made.ending}"
         await asyncio.to_thread(monid.download, made.url, str(path))
     finally:
         answer.making = None

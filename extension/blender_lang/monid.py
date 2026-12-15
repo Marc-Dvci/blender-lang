@@ -38,6 +38,13 @@ _WANTED: dict[str, dict[str, Any]] = {
     "image": {"aspect_ratio": "1:1", "output_format": "png"},
 }
 
+_TYPES = {
+    "model/gltf-binary": ".glb",
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/webp": ".webp",
+}
+
 _ENDED = {"COMPLETED", "FAILED", "BLOCKED", "STOPPED", "TIMED_OUT"}
 _MAX_FILE = 80 * 1024 * 1024
 
@@ -73,6 +80,7 @@ class Made:
     """A finished run: the file it gave back, what it cost and how long it took."""
 
     url: str
+    ending: str  # ".glb", ".jpg"
     cost: float
     seconds: float
     run_id: str = ""
@@ -164,18 +172,26 @@ def request_for(
     return body
 
 
-def links(value: Any, endings: tuple[str, ...]) -> Iterator[str]:
-    """Every https link in a run's output that names a file of one of these kinds, in the order it is written."""
+def files(value: Any, endings: tuple[str, ...]) -> Iterator[tuple[str, str]]:
+    """Every https file of these kinds in a run's output, with its ending, in the order it is written.
+
+    Some makers name the file in the link; others give a bare link beside its content type.
+    """
     if isinstance(value, str):
         parts = urllib.parse.urlparse(value)
-        if parts.scheme == "https" and parts.path.lower().endswith(endings):
-            yield value
+        ending = "." + parts.path.lower().rpartition(".")[2]
+        if parts.scheme == "https" and ending in endings:
+            yield value, ending
     elif isinstance(value, dict):
+        typed = _TYPES.get(str(value.get("content_type") or value.get("contentType")), "")
         for item in value.values():
-            yield from links(item, endings)
+            if typed in endings and isinstance(item, str) and item.startswith("https://"):
+                yield item, typed
+            else:
+                yield from files(item, endings)
     elif isinstance(value, list):
         for item in value:
-            yield from links(item, endings)
+            yield from files(item, endings)
 
 
 # ─── the service ────────────────────────────────────────────────────────────
@@ -270,11 +286,12 @@ class Monid:
             time.sleep(wait)
             run = self._call("GET", f"/v1/runs/{urllib.parse.quote(run_id)}")
         # Monid reports a run as completed even when the maker returned nothing, so the file decides.
-        url = next(links(run.get("output"), KINDS[kind][2]), None)
-        if run.get("status") != "COMPLETED" or url is None:
+        found = next(files(run.get("output"), KINDS[kind][2]), None)
+        if run.get("status") != "COMPLETED" or found is None:
             raise MonidError(f"{maker.name} made nothing: {_reason(run)}")
         return Made(
-            url=url,
+            url=found[0],
+            ending=found[1],
             cost=float((run.get("cost") or {}).get("value") or maker.cost),
             seconds=time.monotonic() - started,
             run_id=run_id,
@@ -311,7 +328,8 @@ def _reason(run: dict[str, Any]) -> str:
             source = source.get("message") or source.get("error")
         if isinstance(source, str) and source.strip():
             return " ".join(source.split())[:200]
-    return str(run.get("status", "unknown")).lower()
+    status = str(run.get("status") or "unknown").lower()
+    return "it returned no file" if status == "completed" else status.replace("_", " ")
 
 
 def _problem(status: int, body: bytes) -> str:

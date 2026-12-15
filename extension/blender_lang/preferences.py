@@ -72,6 +72,19 @@ class BlenderLangPreferences(bpy.types.AddonPreferences):
         description='Merged into every request, for example {"enable_thinking": false}',
         default="",
     )
+    monid_key: bpy.props.StringProperty(  # type: ignore[valid-type]
+        name="Monid key",
+        subtype="PASSWORD",
+        description="Lets answers find and pay services that make objects and patterns. Leave empty to read $MONID_API_KEY",
+    )
+    monid_limit: bpy.props.FloatProperty(  # type: ignore[valid-type]
+        name="Most one run may cost ($)",
+        description="A run that costs more is refused before anything is spent",
+        default=0.5,
+        min=0.0,
+        soft_max=5.0,
+        precision=2,
+    )
     pinned_program: bpy.props.StringProperty(default="", options={"HIDDEN"})  # type: ignore[valid-type]
 
     show_source: bpy.props.BoolProperty(  # type: ignore[valid-type]
@@ -97,7 +110,16 @@ class BlenderLangPreferences(bpy.types.AddonPreferences):
         col.prop(self, "temperature")
         col.prop(self, "max_tokens")
         col.prop(self, "extra_body")
+        col = layout.column(heading="Make new things")
+        col.prop(self, "monid_key")
+        col.prop(self, "monid_limit")
+        if not self.monid_key:
+            found = "found" if self.monid() else "not set"
+            col.label(text=f"Using $MONID_API_KEY ({found}). Get a key at app.monid.ai", icon="INFO")
         layout.prop(self, "show_source")
+
+    def monid(self) -> str:
+        return self.monid_key or os.environ.get("MONID_API_KEY", "")
 
     def endpoint(self) -> Endpoint:
         env = PROVIDERS[self.provider]["env"]

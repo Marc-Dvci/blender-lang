@@ -1,0 +1,525 @@
+{
+ "format": "blender-lang-recording/1",
+ "prompt": "Put a small cactus next to the mug",
+ "model": "qwen3.8-flash",
+ "scene": "studio",
+ "notes": {
+  "recorded": "2026-12-15",
+  "model_file": "The run's own mesh, its maps reduced to 512 px"
+ },
+ "chunks": [
+  [
+   2.1266,
+   "root"
+  ],
+  [
+   2.1266,
+   " ="
+  ],
+  [
+   2.2284,
+   " Stack([head"
+  ],
+  [
+   2.2284,
+   ", makersCard"
+  ],
+  [
+   2.2284,
+   ", note"
+  ],
+  [
+   2.2971,
+   ", after"
+  ],
+  [
+   2.2971,
+   "])\nhead"
+  ],
+  [
+   2.2971,
+   " = Card"
+  ],
+  [
+   2.3158,
+   "Header(\"A"
+  ],
+  [
+   2.3158,
+   " small c"
+  ],
+  [
+   2.3739,
+   "actus\", \"Bes"
+  ],
+  [
+   2.3739,
+   "ide the"
+  ],
+  [
+   2.4277,
+   " Mug · costs"
+  ],
+  [
+   2.4277,
+   " per"
+  ],
+  [
+   2.4765,
+   " run\")\nmakers"
+  ],
+  [
+   2.4765,
+   "Card"
+  ],
+  [
+   2.5036,
+   " = Card(["
+  ],
+  [
+   2.608,
+   "maker"
+  ],
+  [
+   2.608,
+   "Tbl"
+  ],
+  [
+   2.6142,
+   "],"
+  ],
+  [
+   2.6142,
+   " \""
+  ],
+  [
+   2.6285,
+   "sunk\")"
+  ],
+  [
+   2.6921,
+   "\n$"
+  ],
+  [
+   2.714,
+   "maker = \"\""
+  ],
+  [
+   2.7371,
+   "\nmakers = Query"
+  ],
+  [
+   2.7371,
+   "(\"find_makers"
+  ],
+  [
+   2.7868,
+   "\", {kind:"
+  ],
+  [
+   2.7868,
+   " \"model\"}, {"
+  ],
+  [
+   2.8403,
+   "rows: [], count"
+  ],
+  [
+   2.8403,
+   ": 0,"
+  ],
+  [
+   2.9184,
+   " balance: \"\"})"
+  ],
+  [
+   2.9184,
+   "\nmakerTbl"
+  ],
+  [
+   2.9476,
+   " = Table([Col"
+  ],
+  [
+   3.0024,
+   "(\"Maker\", makers"
+  ],
+  [
+   3.0076,
+   ".rows.name), Col"
+  ],
+  [
+   3.0076,
+   "(\"Wait\", makers"
+  ],
+  [
+   3.0886,
+   ".rows.wait"
+  ],
+  [
+   3.0886,
+   "), Col(\""
+  ],
+  [
+   3.1167,
+   "Price\", @"
+  ],
+  [
+   3.1167,
+   "Each(makers.rows"
+  ],
+  [
+   3.1647,
+   ", \"m\","
+  ],
+  [
+   3.183,
+   " Button(m.price"
+  ],
+  [
+   3.1831,
+   ", Action(["
+  ],
+  [
+   3.2386,
+   "@Set($maker"
+  ],
+  [
+   3.2386,
+   ", m.m"
+  ],
+  [
+   3.3506,
+   "aker),"
+  ],
+  [
+   3.3506,
+   " @Run(c"
+  ],
+  [
+   3.3507,
+   "actus)]), \""
+  ],
+  [
+   3.4173,
+   "primary\")))"
+  ],
+  [
+   3.4173,
+   "])\nc"
+  ],
+  [
+   3.4173,
+   "actus = Mutation"
+  ],
+  [
+   3.4173,
+   "(\"make_object\","
+  ],
+  [
+   3.4731,
+   " {prompt: \""
+  ],
+  [
+   3.4961,
+   "a small green"
+  ],
+  [
+   3.4961,
+   " barrel cactus with"
+  ],
+  [
+   3.5453,
+   " short"
+  ],
+  [
+   3.5453,
+   " sp"
+  ],
+  [
+   3.5831,
+   "ines in"
+  ],
+  [
+   3.6542,
+   " a terracotta"
+  ],
+  [
+   3.6542,
+   " pot,"
+  ],
+  [
+   3.6542,
+   " alone"
+  ],
+  [
+   3.7653,
+   " on"
+  ],
+  [
+   3.7653,
+   " a plain background\","
+  ],
+  [
+   3.7653,
+   " name"
+  ],
+  [
+   3.7653,
+   ": \"C"
+  ],
+  [
+   3.8277,
+   "actus\", maker"
+  ],
+  [
+   3.8277,
+   ": $"
+  ],
+  [
+   3.8417,
+   "maker"
+  ],
+  [
+   3.8959,
+   ", height"
+  ],
+  [
+   3.8959,
+   ": 0."
+  ],
+  [
+   3.9181,
+   "12, next"
+  ],
+  [
+   3.9683,
+   "_to: \"M"
+  ],
+  [
+   3.9683,
+   "ug\"})\nnote"
+  ],
+  [
+   4.0184,
+   " = TextContent"
+  ],
+  [
+   4.0184,
+   "(\"Pick"
+  ],
+  [
+   4.069,
+   " a maker above"
+  ],
+  [
+   4.069,
+   " —"
+  ],
+  [
+   4.1458,
+   " one"
+  ],
+  [
+   4.1509,
+   " run costs"
+  ],
+  [
+   4.1509,
+   " the price shown"
+  ],
+  [
+   4.2135,
+   " and"
+  ],
+  [
+   4.2135,
+   " takes"
+  ],
+  [
+   4.2596,
+   " about a minute.\","
+  ],
+  [
+   4.2596,
+   " \""
+  ],
+  [
+   4.3138,
+   "small\")\nafter"
+  ],
+  [
+   4.3502,
+   " = Stack"
+  ],
+  [
+   4.3502,
+   "([turn"
+  ],
+  [
+   4.3688,
+   ", move"
+  ],
+  [
+   4.4142,
+   "X, moveY"
+  ],
+  [
+   4.4414,
+   ", rough, preview"
+  ],
+  [
+   4.4414,
+   "])\nturn ="
+  ],
+  [
+   4.5618,
+   " Prop(\"objects['"
+  ],
+  [
+   4.5618,
+   "Cactus'].rotation"
+  ],
+  [
+   4.5618,
+   "_euler[2"
+  ],
+  [
+   4.5803,
+   "]\", \"Turn"
+  ],
+  [
+   4.5803,
+   "\")"
+  ],
+  [
+   4.6421,
+   "\nmove"
+  ],
+  [
+   4.6421,
+   "X = Prop(\""
+  ],
+  [
+   4.7336,
+   "objects['Cactus"
+  ],
+  [
+   4.7336,
+   "'].location.x\","
+  ],
+  [
+   4.7336,
+   " \"Move X"
+  ],
+  [
+   4.7826,
+   "\")\nmoveY"
+  ],
+  [
+   4.8254,
+   " = Prop(\"objects"
+  ],
+  [
+   4.8254,
+   "['Cactus']."
+  ],
+  [
+   4.8665,
+   "location.y\", \""
+  ],
+  [
+   4.8665,
+   "Move Y\")\n"
+  ],
+  [
+   4.993,
+   "rough = Prop"
+  ],
+  [
+   4.993,
+   "(\"materials"
+  ],
+  [
+   4.993,
+   "['Cactus"
+  ],
+  [
+   4.993,
+   "'].node_tree.nodes"
+  ],
+  [
+   4.993,
+   "['Principled"
+  ],
+  [
+   5.0519,
+   " BSDF'].inputs"
+  ],
+  [
+   5.0659,
+   "['Roughness"
+  ],
+  [
+   5.0659,
+   "'].default_value\","
+  ],
+  [
+   5.1385,
+   " \"Roughness"
+  ],
+  [
+   5.1385,
+   "\", true)\n"
+  ],
+  [
+   5.1706,
+   "preview = MaterialPreview"
+  ],
+  [
+   5.1985,
+   "(\"Cactus\")"
+  ]
+ ],
+ "repairs": [],
+ "followups": [],
+ "runs": [
+  {
+   "tool": "find_makers",
+   "result": {
+    "rows": [
+     {
+      "maker": "meshy /text-to-3d/preview",
+      "name": "Meshy, mesh only",
+      "does": "Turn a text prompt into an untextured 3D mesh (stage one of two).",
+      "price": "$0.15",
+      "wait": "44 s"
+     },
+     {
+      "maker": "tripo /text-to-model/h-series",
+      "name": "Tripo h-series",
+      "does": "Generate a detailed, textured 3D model from a text prompt.",
+      "price": "$0.20",
+      "wait": "85 s"
+     },
+     {
+      "maker": "tripo /text-to-model/p-series",
+      "name": "Tripo p-series",
+      "does": "Generate a clean low-poly 3D model with game-ready topology from text.",
+      "price": "$0.40",
+      "wait": ""
+     }
+    ],
+    "count": 3,
+    "balance": "$0.60"
+   }
+  },
+  {
+   "tool": "make_object",
+   "maker": "Tripo",
+   "cost": 0.2,
+   "seconds": 112,
+   "file": "cactus.glb"
+  }
+ ]
+}

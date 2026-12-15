@@ -88,6 +88,9 @@ def draw_answer(layout: bpy.types.UILayout, answer: Answer, width: float, show_d
             text.label(tail, f"Fixing {len(problems)}: {first}", width, icon="TOOL_SETTINGS")
         else:
             tail.label(text=f"Streaming · {answer.statement_count} statements", icon="SORTTIME")
+    if answer.making is not None:
+        row = layout.row()
+        text.label(row, f"{answer.making.text} · {answer.making.seconds} s", width, icon="SORTTIME")
     if answer.error:
         row = layout.row()
         row.alert = True
@@ -179,7 +182,7 @@ class BLENDERLANG_PT_main(bpy.types.Panel):
             options["placeholder"] = "Ask about the scene"
         col.prop(wm, "blender_lang_prompt", **options)
         row = col.row(align=True)
-        if SESSION.busy:
+        if SESSION.busy or SESSION.making:
             row.operator("blender_lang.stop", text="Stop", icon="CANCEL")
         else:
             op = row.operator("blender_lang.send", text="Send", icon="FORWARD")

@@ -98,6 +98,12 @@ class Binding:
         return value
 
 
+def _made_elsewhere(item: Any, context: bpy.types.Context) -> bool:
+    """Something a maker made for another scene of this file: here, an answer's controls wait for their own."""
+    made = item.get("blender_lang_made")
+    return made is not None and made not in context.scene.objects
+
+
 def _normalize(path: str) -> str:
     # Blender's RNA paths take double-quoted keys.
     return re.sub(r"\['([^']*)'\]", lambda m: '["' + m.group(1).replace('"', '\\"') + '"]', path.strip())
@@ -110,7 +116,7 @@ def _resolve_root(path: str, context: bpy.types.Context) -> tuple[Any, str]:
         if name not in COLLECTIONS:
             raise PathError(f"unknown collection '{name}'")
         item = COLLECTIONS[name]().get(key)
-        if item is None:
+        if item is None or _made_elsewhere(item, context):
             raise PathError(f"{name}['{key}'] does not exist", missing=key)
         return item, path[match.end() :].lstrip(".")
     head, _, rest = path.partition(".")
@@ -142,11 +148,12 @@ def _first_missing(owner: Any, path: str) -> str | None:
     return None
 
 
+_AXIS = re.compile(r"^(.*\.(?:delta_)?(?:location|rotation_euler|scale|dimensions))\.([xyz])$")
 _PRINCIPLED = re.compile(r'^((?:material|materials\[".+?"\])\.node_tree\.nodes)\["Principled BSDF[^"]*"\]')
 
 
 def _alternatives(path: str, context: bpy.types.Context) -> list[str]:
-    """The same path with one step put right: the object/data step, or the name of the Principled node.
+    """The same path with one step put right: the object/data step, an axis, or the name of the Principled node.
 
     ``objects['Key'].energy`` means the light's energy (``objects['Key'].data.energy``) and
     ``lights['Key'].data.energy`` means ``lights['Key'].energy``.
@@ -156,6 +163,10 @@ def _alternatives(path: str, context: bpy.types.Context) -> list[str]:
         out.append(_DATA_COLLECTION.sub(r"\1.", path, count=1))
     if _OBJECT_DATA.match(path):
         out.append(_OBJECT_DATA.sub(r"\1.data.", path, count=1))
+    match = _AXIS.match(path)
+    if match:
+        # Python reads a location's X as ``location.x``; Blender's own paths number it.
+        out.append(f"{match.group(1)}[{'xyz'.index(match.group(2))}]")
     match = _PRINCIPLED.match(path)
     if match:
         # Every material has its own name for this node, and one control can follow many materials.

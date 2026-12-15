@@ -771,7 +771,7 @@ class ExtensionTest(unittest.TestCase):
         self.assertEqual(bpy.ops.blender_lang.studio(), {"FINISHED"})
         try:
             records = dict(module("replay").examples())
-            self.assertEqual(sorted(records), ["glaze", "lighting", "slow-render", "turntable"])
+            self.assertEqual(sorted(records), ["cactus", "glaze", "lighting", "slow-render", "turntable"])
             for name, rec in records.items():
                 bound = module("scene.studio").bind(bpy.context.scene, rec)
                 self.assertEqual([x[0] for x in bound.chunks], [x[0] for x in rec.chunks])
@@ -896,6 +896,209 @@ class ExtensionTest(unittest.TestCase):
             self.assertIn("Width", [c["args"].get("text") for c in self.render(answer).calls("prop")])
         finally:
             mug.modifiers.remove(mug.modifiers["Soft edge"])
+
+    # ─── makers outside Blender ────────────────────────────────────────────
+
+    MAKE = (
+        'root = Stack([tbl, turn])\nmakers = Query("find_makers", {kind: "model"}, {rows: [], count: 0, balance: ""})\n'
+        'tbl = Table([Col("Maker", makers.rows.name), Col("Make it", @Each(makers.rows, "m", '
+        'Button(m.price, Action([@Set($maker, m.maker), @Run(crate)]), "primary")))])\n$maker = ""\n'
+        'crate = Mutation("make_object", {prompt: "a small crate", name: "Crate", maker: $maker, height: 0.05, '
+        'next_to: "Mug"})\nturn = Prop("objects[\'Crate\'].rotation_euler[2]", "Turn")'
+    )
+
+    def crate(self, folder: str) -> Path:
+        """A model file as a maker would return it: two parts under an empty, off its origin, with maps."""
+        path = Path(folder) / "crate.glb"
+        scene = bpy.context.scene
+        kept = set(scene.objects)
+        parent = bpy.data.objects.new("world", None)
+        scene.collection.objects.link(parent)
+        for x in (4.0, 5.0):
+            bpy.ops.mesh.primitive_cube_add(size=1.0, location=(x, 0, 3))
+            bpy.context.object.parent = parent
+        made = [o for o in scene.objects if o not in kept]
+        for obj in scene.objects:
+            obj.select_set(obj in made)
+        bpy.ops.export_scene.gltf(filepath=str(path), use_selection=True)
+        for obj in made:
+            bpy.data.objects.remove(obj)
+        return path
+
+    def made_answer(self, path: Path) -> Any:
+        answer = self.session.Answer(prompt="a crate", streaming=False, text=self.MAKE)
+        row = {"maker": "acme /sculpt", "name": "Sculptor", "does": "", "price": "$0.20", "wait": "85 s"}
+        answer.runs = [
+            {"tool": "find_makers", "result": {"rows": [row], "count": 1, "balance": "$0.80"}},
+            {"tool": "make_object", "maker": "Sculptor", "cost": 0.2, "seconds": 84.6, "file": str(path)},
+        ]
+        self.session.SESSION.answers.append(answer)
+        answer.update()
+        self.settle(answer)
+        return answer
+
+    def until(self, done: Any, seconds: float = 10.0) -> None:
+        end = time.monotonic() + seconds
+        while not done() and time.monotonic() < end:
+            self.loop._step()
+            time.sleep(0.005)
+        self.assertTrue(done())
+
+    def forget_crates(self) -> None:
+        for obj in [o for o in bpy.data.objects if o.name.startswith("Crate")]:
+            bpy.data.objects.remove(obj)
+        for material in [m for m in bpy.data.materials if m.name.startswith("Crate")]:
+            bpy.data.materials.remove(material)
+
+    def test_a_made_object_arrives_beside_its_neighbour_and_its_controls_wake_up(self) -> None:
+        makers = module("scene.makers")
+        with tempfile.TemporaryDirectory() as folder, patch.object(makers, "REPLAY_SECONDS", 0.2):
+            answer = self.made_answer(self.crate(folder))
+            layout = self.render(answer)
+            self.assertIn("Sculptor", layout.texts())
+            self.assertIn("Turn: waits for Crate", layout.texts())
+            try:
+                started = time.monotonic()
+                key = self.button_key(answer, "$0.20")
+                self.assertEqual(
+                    bpy.ops.blender_lang.action(answer_id=answer.id, action_key=key), {"FINISHED"}
+                )
+                # The button returns at once and Blender goes on; the panel says who is at work.
+                self.assertLess(time.monotonic() - started, 0.15)
+                self.assertTrue(self.session.SESSION.making)
+                self.assertTrue(any("Sculptor makes Crate" in t for t in self.render_panel(answer)))
+                self.until(lambda: not self.session.SESSION.making and "Crate" in bpy.data.objects)
+                self.settle(answer)
+                crate = bpy.data.objects["Crate"]
+                low, high = makers._bounds([crate])
+                mug_low, mug_high = makers._bounds([bpy.data.objects["Mug"]])
+                self.assertAlmostEqual(high.z - low.z, 0.05, places=4)
+                self.assertAlmostEqual(low.z, mug_low.z, places=4)
+                self.assertTrue(low.x > mug_high.x or high.x < mug_low.x)
+                self.assertEqual(len([o for o in bpy.data.objects if o.name.startswith("Crate")]), 1)
+                self.assertNotIn("Turn: waits for Crate", self.render(answer).texts())
+                self.assertIn("Turn", [c["args"].get("text") for c in self.render(answer).calls("prop")])
+                self.assertEqual(
+                    answer.notice, "Recorded run. Sculptor made this in 85 s for $0.20, through Monid."
+                )
+            finally:
+                self.forget_crates()
+
+    def test_an_object_made_beside_something_the_scene_lacks_is_sent_back(self) -> None:
+        answer = self.answer(self.MAKE.replace('next_to: "Mug"', 'next_to: "Kettle"'))
+        found = [p["message"] for p in self.checks.problems(answer) if p["code"] == "blender-tool"]
+        self.assertEqual(len(found), 1)
+        self.assertIn("there is no 'Kettle' in this scene; it has", found[0])
+
+    def test_an_axis_written_as_python_reads_it_binds(self) -> None:
+        paths = module("scene.paths")
+        for path, index in (("objects['Mug'].location.x", 0), ("objects['Mug'].rotation_euler.z", 2)):
+            binding = paths.resolve(path)
+            self.assertEqual((binding.index, binding.prop), (index, path.split(".")[1]))
+        with self.assertRaises(paths.PathError):
+            paths.resolve("objects['Mug'].name.x")
+
+    def test_a_query_listed_among_widgets_is_sent_back_and_draws_nothing(self) -> None:
+        program = self.MAKE.replace("Stack([tbl, turn])", "Stack([tbl, makers, crate, turn])")
+        with tempfile.TemporaryDirectory() as folder, patch.object(self, "MAKE", program):
+            answer = self.made_answer(Path(folder) / "unused.glb")
+            found = [p for p in self.checks.problems(answer) if p["code"] == "data-as-widget"]
+            self.assertEqual(
+                [p["message"].split(",")[0] for p in found], ["makers is a Query", "crate is a Mutation"]
+            )
+            texts = " ".join(self.render(answer).texts())
+            self.assertNotIn("status", texts)
+            self.assertNotIn("balance", texts)
+
+    def test_the_newest_made_object_has_the_name_its_controls_use(self) -> None:
+        makers = module("scene.makers")
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.crate(folder)
+            try:
+                first = makers.import_model(path, "Crate")
+                second = makers.import_model(path, "Crate")
+                self.assertEqual(second.name, "Crate")
+                self.assertNotEqual(first.name, "Crate")
+                own = bpy.data.objects["Mug"]
+                third = makers.import_model(path, "Mug")  # the user's own object keeps its name
+                self.assertEqual(own.name, "Mug")
+                bpy.data.objects.remove(third)
+            finally:
+                self.forget_crates()
+
+    def test_stop_ends_a_run_and_leaves_the_scene_alone(self) -> None:
+        makers = module("scene.makers")
+        with tempfile.TemporaryDirectory() as folder, patch.object(makers, "REPLAY_SECONDS", 0.2):
+            answer = self.made_answer(self.crate(folder))
+            self.render(answer)
+            before = len(bpy.data.objects)
+            bpy.ops.blender_lang.action(answer_id=answer.id, action_key=self.button_key(answer, "$0.20"))
+            self.session.SESSION.stop()
+            self.until(lambda: not self.session.SESSION.making)
+            self.settle(answer)
+            self.assertEqual(len(bpy.data.objects), before)
+            self.assertEqual(answer.notice, "Stopped")
+
+    def test_a_run_above_the_limit_is_refused_before_anything_is_spent(self) -> None:
+        makers, monid = module("scene.makers"), module("monid")
+        prefs = module("preferences").get()
+        ran: list[Any] = []
+
+        class Client:
+            def makers(self, _kind: str) -> list[Any]:
+                return [self.maker("acme", "/sculpt", "model", "")]
+
+            def maker(self, provider: str, endpoint: str, _kind: str, prompt: str) -> Any:
+                return monid.Maker(
+                    provider, endpoint, "Sculptor", "", {"prompt": prompt, "texture": True}, 0.9, True
+                )
+
+            def balance(self) -> float:
+                return 5.0
+
+            def make(self, *args: Any) -> Any:
+                ran.append(args)
+
+        prefs.monid_key = "test"
+        makers._listed.clear()
+        try:
+            with patch.object(makers, "_client", Client):
+                answer = self.answer(self.MAKE)
+                self.until(lambda: "Sculptor" in self.render(answer).texts())
+                bpy.ops.blender_lang.action(answer_id=answer.id, action_key=self.button_key(answer, "$0.90"))
+                self.settle(answer)
+                self.until(lambda: any("more than the $0.50" in str(e) for e in answer.errors()))
+                self.assertEqual(ran, [])
+        finally:
+            prefs.monid_key = ""
+            makers._listed.clear()
+
+    def test_the_model_hears_about_makers_only_with_a_key(self) -> None:
+        self.assertNotIn("make_object", self.engine.system_prompt())
+        self.assertIn("make_object", self.engine.system_prompt(makers=True))
+        with patch.dict(os.environ, {"MONID_API_KEY": ""}):
+            answer = self.answer(self.MAKE)
+            self.settle(answer)
+            self.assertIn("app.monid.ai", answer.notice)
+
+    def test_a_pattern_wraps_the_glaze_and_replaces_the_one_before(self) -> None:
+        makers = module("scene.makers")
+        glaze = bpy.data.materials["Mug Glaze"]
+        with tempfile.TemporaryDirectory() as folder:
+            image = bpy.data.images.new("made", 8, 8)
+            image.filepath_raw, image.file_format = str(Path(folder) / "made.png"), "PNG"
+            image.save()
+            try:
+                for _ in range(2):
+                    makers.paint(glaze, Path(folder) / "made.png", 2.0)
+                added = [n for n in glaze.node_tree.nodes if n.get("blender_lang_pattern")]
+                self.assertEqual(len(added), 3)
+                node = module("scene.context").principled_node(glaze)
+                self.assertEqual(node.inputs["Base Color"].links[0].from_node.type, "TEX_IMAGE")
+                self.assertTrue(node.inputs["Base Color"].links[0].from_node.image.packed_file)
+            finally:
+                for n in [n for n in glaze.node_tree.nodes if n.get("blender_lang_pattern")]:
+                    glaze.node_tree.nodes.remove(n)
 
     def test_live_studio_changes_and_turntable_result(self) -> None:
         bpy.ops.blender_lang.studio()

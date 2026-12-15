@@ -38,12 +38,13 @@ _DEFAULT_NAMES = {
     "add_light": lambda kind: f"{(kind or 'AREA').title()} Light",
     "make_turntable": lambda _kind: "Turntable Camera",
     "set_material": lambda _kind: "Blender Lang material",
+    "make_object": lambda _kind: "New object",
 }
 
 
 @lru_cache(maxsize=16)
 def created_names(program: str) -> frozenset[str]:
-    """What the buttons of an answer add to the scene: modifiers, lights, a camera, a material.
+    """What the buttons of an answer add to the scene: modifiers, lights, a camera, a material, a made object.
 
     A control may be bound to one of these before its button is pressed. It waits; it is not a mistake.
     """
@@ -108,7 +109,33 @@ def problems(answer: Answer) -> list[Problem]:
 
     walk(engine.root(answer.tree))
     found.extend(_tool_problems(parsed))
+    found.extend(_data_as_widgets(parsed))
     found.extend(_state_problems(answer.program, parsed))
+    return found
+
+
+def _data_as_widgets(parsed: dict[str, Any]) -> list[Problem]:
+    """Queries and mutations listed among the children of a Stack or a Card, where only components belong."""
+    found: list[Problem] = []
+
+    def walk(node: Any) -> None:
+        if not engine.is_element(node):
+            return
+        for prop in (node.get("props") or {}).values():
+            for item in prop if isinstance(prop, list) else [prop]:
+                if isinstance(prop, list) and isinstance(item, dict) and item.get("k") == "RuntimeRef":
+                    kind = "Query" if item.get("refType") == "query" else "Mutation"
+                    found.append(
+                        {
+                            "code": "data-as-widget",
+                            "statementId": node.get("statementId"),
+                            "message": f"{item.get('n')} is a {kind}, not a component. Take it out of this list; "
+                            "components read its values by name.",
+                        }
+                    )
+                walk(item)
+
+    walk(parsed.get("root"))
     return found
 
 
@@ -124,7 +151,7 @@ def tool_problems(program: str) -> list[Problem]:
 def _tool_problems(parsed: dict[str, Any]) -> list[Problem]:
     from .scene import paths, tools
 
-    known = tools.provider()
+    reads, changes = tools.names()
     found = []
     for kind, statements in (
         ("query", parsed["queryStatements"]),
@@ -136,9 +163,11 @@ def _tool_problems(parsed: dict[str, Any]) -> list[Problem]:
                 continue
             name = tool.get("v")
             message = None
-            if name not in known:
-                message = f"{kind} tool {name!r} does not exist; the tools are {', '.join(sorted(known))}"
-            elif (kind == "query") != (name in tools.QUERIES):
+            if name not in reads | changes:
+                message = (
+                    f"{kind} tool {name!r} does not exist; the tools are {', '.join(sorted(reads | changes))}"
+                )
+            elif (kind == "query") != (name in reads):
                 message = f"Use {'Mutation' if kind == 'query' else 'Query'} for {name!r}"
             elif name == "set_property":
                 args = dict((statement.get("argsAST") or {}).get("entries") or [])
@@ -148,6 +177,15 @@ def _tool_problems(parsed: dict[str, Any]) -> list[Problem]:
                         paths.resolve(path["v"])
                     except paths.PathError as error:
                         message = f"set_property path {path['v']!r}: {error}"
+            elif name == "make_object":
+                args = dict((statement.get("argsAST") or {}).get("entries") or [])
+                beside = (args.get("next_to") or {}).get("v")
+                if isinstance(beside, str) and beside and beside not in bpy.context.scene.objects:
+                    there = ", ".join(sorted(o.name for o in bpy.context.scene.objects if o.type == "MESH"))
+                    message = (
+                        f"make_object next_to: there is no {beside!r} in this scene; it has {there}. "
+                        "Make what the user asked for, not what an example shows."
+                    )
             if message:
                 found.append(
                     {"code": "blender-tool", "statementId": statement["statementId"], "message": message}

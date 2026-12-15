@@ -16,7 +16,7 @@ the edit adds it to the answer and to the pinned controls. The [pinned panel](do
 OpenUI Lang program, written from the answer and drawn by the same renderer. The loop shows the installed extension in
 Blender 5.2; a script moves the sliders.
 
-[**Download the Blender extension**](https://github.com/Marc-Dvci/blender-lang/releases/download/v1.2.0/blender_lang-1.2.0.zip) · [Try the studio offline](#run-it) · [For judges](#for-judges) · [How it works](#how-it-works) · [Evidence](#evidence) ·
+[**Download the Blender extension**](https://github.com/Marc-Dvci/blender-lang/releases/download/v1.3.0/blender_lang-1.3.0.zip) · [Try the studio offline](#run-it) · [For judges](#for-judges) · [How it works](#how-it-works) · [Evidence](#evidence) ·
 [Components](#every-component-drawn-in-blender) · [Safety](#what-an-answer-can-and-cannot-do) · [Developer guide](docs/adoption.md)
 
 <p align="center">
@@ -35,7 +35,8 @@ Blender 5.2; a script moves the sliders.
 > [!TIP]
 > Three clicks, offline, with no key: open **OpenUI** in the 3D Viewport's sidebar (<kbd>N</kbd>), choose **Try in a new
 > demo scene**, then **Try the glaze controls**. Drag Roughness while the answer arrives. Choose **Pin these controls**,
-> then **Add a metallic slider**, and switch between the mug and the sculpt.
+> then **Add a metallic slider**, and switch between the mug and the sculpt. Then **Replay an example › Put a small
+> cactus next to the mug**, and press a price.
 
 ## For judges
 
@@ -43,7 +44,35 @@ Blender 5.2; a script moves the sliders.
 |---|---|
 | **Spec coverage** | [`src/openui_lang`](src/openui_lang): the language core, ported module by module, passes the official fixtures unchanged ([`test_conformance.py`](tests/core/test_conformance.py), [`test_conformance_interactions.py`](tests/core/test_conformance_interactions.py)) and matches the TypeScript reference after every chunk on 978 cases ([`tests/differential`](tests/differential/test_reference_parity.py)). All 88 components draw in Blender's own UI: [`render/components`](extension/blender_lang/render/components), checked by [`test_every_library_component_has_a_native_draw_function`](tests/blender/test_extension.py) |
 | **Streaming quality** | Immediate mode on both sides: the streaming parser keeps completed statements and re-parses only the one still arriving, and [`render/draw.py`](extension/blender_lang/render/draw.py) builds the panel from the latest tree on every redraw Blender makes, so no widget tree is diffed and no widget goes stale. The network runs on a thread ([`llm.py`](extension/blender_lang/llm.py)), OpenUI's async runtime on an asyncio loop stepped from `bpy.app.timers` ([`loop.py`](extension/blender_lang/loop.py)); the chunks that arrive within one step (1/60 s) are evaluated together, then the sidebar is redrawn. Fields, sliders and scene properties work while the answer streams, and what the user sets survives every re-parse ([`render/fields.py`](extension/blender_lang/render/fields.py), [`test_a_field_works_while_the_answer_streams_and_keeps_its_value`](tests/blender/test_extension.py)); buttons that run an action plan wait for the whole answer, since a plan can name statements still to come |
-| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), runs the language core for the panel (library, prompt, runtime, state and actions); what only Blender can check about an answer is in [`checks.py`](extension/blender_lang/checks.py). The core is type-checked by mypy in strict mode ([`pyproject.toml`](pyproject.toml)), everything is linted and formatted with ruff, and CI runs 378 tests (376 core and conformance, 2 differential) and 48 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
+| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), runs the language core for the panel (library, prompt, runtime, state and actions); what only Blender can check about an answer is in [`checks.py`](extension/blender_lang/checks.py). The core is type-checked by mypy in strict mode ([`pyproject.toml`](pyproject.toml)), everything is linted and formatted with ruff, and CI runs 391 tests (376 core and conformance, 13 for the Monid client, 2 differential) and 57 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
+
+## Ask for something the scene does not have
+
+<img src="docs/cactus.gif" width="860" alt="The answer to a request for a cactus streams in: three makers with their prices, and sliders that say they wait for Cactus. The twenty cent button is pressed, the panel says Tripo is making it, then a cactus in a pot stands beside the mug and its Turn slider rotates it.">
+
+Ask for a cactus next to the mug. The answer lists the services that can make one, with the price on each button, and
+puts the controls for the new object underneath: they say **waits for Cactus**. Press a price. The service builds the
+model, it arrives beside the mug at a real size, standing on the table, and the controls start working.
+
+The services come from [Monid](https://monid.ai), which gives an agent one key and one balance for thousands of paid
+tools. Blender Lang names none of them in its code:
+
+1. **Find.** [`Query("find_makers")`](extension/blender_lang/scene/makers.py) searches Monid's catalogue while the panel
+   is open and reads what each service needs and charges. Both calls are free.
+2. **Price.** [`monid.py`](extension/blender_lang/monid.py) fills each request from the schema the service publishes,
+   with the options that cost least, and works out the price of that exact request. A service that needs more than words
+   is not offered.
+3. **Make.** A button runs `Mutation("make_object")` with the service you pressed. OpenUI's own mutation state covers the
+   wait, so Blender stays responsive, and the file comes in as one object that Ctrl+Z removes. `make_pattern` does the
+   same with image services and wraps the picture around a material.
+
+Only a button can spend. A run above your limit ($0.50 unless you change it in the preferences) is refused before it
+starts, **Stop** ends it at the service too, and every file you paid for is kept in the extension's folder. The model
+hears about these tools only when a Monid key is set.
+
+**Try it with no key:** in the demo studio, choose **Replay an example › Put a small cactus next to the mug**.
+It plays the real answer and the real run of 15 December 2026: Tripo made the model in 112 seconds for $0.20. The replay
+shortens that wait to five seconds and says so in the panel.
 
 ## See it work
 
@@ -99,7 +128,7 @@ of the same calls.
 | OpenUI Lang 1.1 grammar, streaming parser, evaluator | [`src/openui_lang/parser`](src/openui_lang/parser), [`src/openui_lang/runtime`](src/openui_lang/runtime) |
 | Default component library (82 components) and its prompt | shipped unchanged as [`data/openui-library.spec.json`](extension/blender_lang/data/openui-library.spec.json); prompt from `generate_system_prompt` |
 | State, `$bindings`, `@Set`, `@Reset`, forms and validation | OpenUI's store behind native Blender properties ([`render/fields.py`](extension/blender_lang/render/fields.py)) |
-| `Query`, `Mutation`, `@Run` | scene tools ([`scene/tools.py`](extension/blender_lang/scene/tools.py)): 5 queries, 8 mutations |
+| `Query`, `Mutation`, `@Run` | scene tools ([`scene/tools.py`](extension/blender_lang/scene/tools.py), [`scene/makers.py`](extension/blender_lang/scene/makers.py)): 6 queries, 10 mutations |
 | `@ToAssistant`, `@OpenUrl`, library actions | [`session.on_action`](extension/blender_lang/session.py) |
 | Edit mode and `mergeStatements` | self-repair and refinements ([`engine.merge`](extension/blender_lang/engine.py)) |
 
@@ -142,6 +171,9 @@ real YYYY-MM-DD day, `SwitchGroup` draws as check boxes, and `Modal` as a box in
 - **Stop means stop.** Text still on its way when Stop is pressed is dropped, whether it comes from the model or from
   a recorded answer, and Clear does the same. A stopped or failed answer is not sent back to the model with the next
   question.
+- **Only a button spends money.** A maker runs when its price is pressed, never from a query. The price of the exact
+  request is checked again before the run, and a run above your limit is refused
+  ([`test_a_run_above_the_limit_is_refused_before_anything_is_spent`](tests/blender/test_extension.py)).
 - **Nothing goes to a hosted model service without a key.** With no key set, a question shows where to add one
   instead of calling the service (a model on this machine, such as Ollama, needs none) ([`test_asking_without_a_key_says_what_to_do_and_sends_nothing`](tests/blender/test_extension.py)).
 
@@ -152,17 +184,19 @@ real YYYY-MM-DD day, `SwitchGroup` draws as check boxes, and `Modal` as a box in
 | Official conformance fixtures: `spec/fixtures/1.0` of thesysdev/openui at commit `ac5a1fb` (9 Dec 2026), byte-identical to upstream with its numbering gaps; the language spec (version 1.1) names this suite as the one a client passes | 59/59 program cases (58 with an expected result, 1 validation case), 12/12 interaction cases (the 12 `interactions.json` files: 9 action and 3 state fixtures) | `pytest tests/core/test_conformance.py tests/core/test_conformance_interactions.py` |
 | lang-core's own tests, ported | 376 tests in `tests/core` pass: the conformance cases, 7/7 prompt-parity files and every lang-core unit test in scope | `pytest tests/core` |
 | Differential test against `@openuidev/lang-core` (Node) | 163 programs from the fixtures, docs and spec, each run whole, streamed in random chunks, and cut off mid-statement: 978 cases; 6,536 frames compared after every chunk; 0 mismatches, with both the fixture library and the default library | `npm ci --prefix tools/reference && pytest tests/differential` ([report](tests/differential/report-default.json)) |
-| In-Blender tests | 48 pass on Blender 4.2.23 LTS and 5.2.1 LTS | `python scripts/blender_tests.py --blender <path to blender>` |
+| In-Blender tests | 57 pass on Blender 4.2.23 LTS and 5.2.1 LTS | `python scripts/blender_tests.py --blender <path to blender>` |
+| Monid client | 13 tests against a local server that answers with the schemas and prices of real makers: the cheapest valid request, its exact price, a run followed to its file, Stop, a refused key | `pytest tests/extension` |
 | Native interactions | All 12 official cases run through Blender field properties and the action operator with the fixture library. Tests record layout calls and intercept outgoing events and tools | [Interaction test](tests/blender/test_extension.py) |
 | Streaming cost | 385 updates of 23 characters each, including the final shorter chunk. Background Blender on Windows measures parsing, evaluation and recorded layout calls | [Median and p95 for each build](tests/blender/streaming-report.json) |
 
 A [factory startup check](tests/blender/factory.py) opens the studio from Blender's default file, with only the installed
-extension, and replays the four examples at their recorded speed on both Blender versions. It sets Roughness on the real material at the
+extension, and replays the five examples at their recorded speed on both Blender versions; in the cactus answer it presses the maker and finds the cactus in the scene. It sets Roughness on the real material at the
 moment the slider exists, 2.7 s into a 4.6 s answer, and finds the same value after the stream and after the edit. Run it
 with `blender -b --factory-startup --python-exit-code 1 -P tests/blender/factory.py`.
 
 The examples are [recorded answers](extension/blender_lang/examples) of qwen3.8-flash on Alibaba Model Studio, with their
-timing. The glaze answer and the edit that follows it play exactly as the model wrote them. In the other three, labels,
+timing. The glaze answer, the edit that follows it and the cactus answer play exactly as the model wrote them; the cactus
+is the mesh that run returned, with its maps reduced to 512 pixels. In the other three, labels,
 queries and buttons were adapted so that they describe their effect and work offline. The turntable answer declared its
 sliders as single numbers; its recording includes the edit-mode repair that rewrote those four statements.
 
@@ -185,6 +219,9 @@ sliders as single numbers; its recording includes the edit-mode repair that rewr
 | Pinned controls are an OpenUI program that follows the selection, takes in a later edit and leaves the first material alone | `test_pinned_controls_are_an_openui_program_that_follows_the_selection` |
 | Pinned controls stay locked in another file until they are enabled | `test_pinned_controls_wait_for_a_click_after_another_file_opens` |
 | A control waits for what a button of its answer adds | `test_a_control_waits_for_what_a_button_of_its_answer_adds` |
+| A made object arrives beside its neighbour, at its real height, and the controls that waited for it work | `test_a_made_object_arrives_beside_its_neighbour_and_its_controls_wake_up` |
+| Stop ends a run and leaves the scene alone | `test_stop_ends_a_run_and_leaves_the_scene_alone` |
+| The model hears about makers only with a key | `test_the_model_hears_about_makers_only_with_a_key` |
 | A recording replays with its chunks | `test_recorded_answer_replays_with_its_chunks` |
 | Fields work while the answer streams and keep their values; buttons wait | `test_a_field_works_while_the_answer_streams_and_keeps_its_value` |
 | Answers never reach file paths or file-writing operator options, and open and load only web links | `test_answers_cannot_reach_file_paths`, `test_an_answer_opens_only_web_links`, `test_images_load_only_from_web_links` |
@@ -198,7 +235,7 @@ sliders as single numbers; its recording includes the edit-mode repair that rewr
 
 ## Run it
 
-**Install** the [1.2.0 extension zip](https://github.com/Marc-Dvci/blender-lang/releases/download/v1.2.0/blender_lang-1.2.0.zip)
+**Install** the [1.3.0 extension zip](https://github.com/Marc-Dvci/blender-lang/releases/download/v1.3.0/blender_lang-1.3.0.zip)
 with **Edit › Preferences › Get Extensions › ▾ › Install from Disk**, in Blender 4.2 or later.
 Press <kbd>N</kbd> in the 3D Viewport and open **OpenUI**.
 
@@ -221,7 +258,7 @@ To build the zip yourself instead of downloading it, create the environment firs
 python -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-python scripts/build_extension.py --blender /path/to/blender   # writes dist/blender_lang-1.2.0.zip
+python scripts/build_extension.py --blender /path/to/blender   # writes dist/blender_lang-1.3.0.zip
 ```
 
 On Windows, put the Blender path in quotes, for example `--blender "C:\Program Files\Blender Foundation\Blender 4.2\blender.exe"`.
@@ -235,6 +272,10 @@ The extension asks for network access (to reach the model), files (to save and r
 | Ollama | base URL `http://localhost:11434/v1`, model `qwen3:8b` or any model you pulled, no key |
 | Any OpenAI-compatible service | its base URL, model and key (LM Studio: `http://localhost:1234/v1`, no key) |
 
+**Connect makers** in the same preferences, under **Make new things**: a key from
+[app.monid.ai](https://app.monid.ai) (or the `MONID_API_KEY` environment variable) and the most one run may cost. Then ask
+for something the scene does not have.
+
 **Develop** (Python 3.11 or later; Node 22 for the differential test):
 
 ```bash
@@ -243,7 +284,7 @@ python -m venv .venv
 pip install -e ".[dev]"
 npm ci --prefix tools/reference   # the TypeScript reference, for the differential test
 pytest                          # core, conformance and differential tests
-python scripts/build_extension.py --blender /path/to/blender   # dist/blender_lang-1.2.0.zip
+python scripts/build_extension.py --blender /path/to/blender   # dist/blender_lang-1.3.0.zip
 python scripts/blender_tests.py --blender /path/to/blender
 ```
 
@@ -254,6 +295,7 @@ src/openui_lang/        the language core: parser, evaluator, runtime, prompt (n
 extension/blender_lang/ the Blender extension: engine adapter, render/, scene/, ui/, recorded examples
 tests/core/             ported lang-core tests and the official conformance suites
 tests/differential/     the same programs through Python and the TypeScript reference, frame by frame
+tests/extension/        tests of the Monid client against a local server
 tests/blender/          tests that run inside Blender on the installed extension
 tools/reference/        Node scripts that produce the reference results
 ```
@@ -262,4 +304,5 @@ tools/reference/        Node scripts that produce the reference results
 
 MIT, see [LICENSE](LICENSE). `src/openui_lang` is a port of `@openuidev/lang-core` and `tests/fixtures/openui-1.0`
 is copied from the OpenUI repository, both under Thesys's MIT license
-([`LICENSE-THESYS`](src/openui_lang/LICENSE-THESYS)). The gallery's pictures are CC0 models from Poly Haven.
+([`LICENSE-THESYS`](src/openui_lang/LICENSE-THESYS)). The gallery's pictures are CC0 models from Poly Haven. The
+cactus was made for this project by Tripo, through Monid.

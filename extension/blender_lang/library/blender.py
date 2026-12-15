@@ -177,3 +177,29 @@ RULES = [
     "Light, camera and world settings: use the exact paths listed for them in the scene context (a light's "
     "energy is objects['Key'].data.energy; world strength lives on its Background node).",
 ]
+
+# Added when a Monid key is set: how an answer gets what the scene does not have.
+MAKER_EXAMPLES = [
+    """Example — the user asked for a fern beside their kettle, which the scene does not have (made outside Blender,
+paid per run). Make what your user asks for, beside an object of their scene:
+
+root = Stack([head, tbl, turn, gloss])
+head = CardHeader("A fern for the table", "Beside the Kettle · " + makers.balance + " left")
+makers = Query("find_makers", {kind: "model"}, {rows: [], count: 0, balance: ""})
+tbl = Table([Col("Maker", makers.rows.name), Col("Wait", makers.rows.wait), Col("Make it", @Each(makers.rows, "m", Button(m.price, Action([@Set($maker, m.maker), @Run(fern)]), "primary")))])
+$maker = ""
+fern = Mutation("make_object", {prompt: "a small potted fern with arching fronds in a white ceramic pot", name: "Fern", maker: $maker, height: 0.3, next_to: "Kettle"})
+turn = Prop("objects['Fern'].rotation_euler[2]", "Turn")
+gloss = Prop("materials['Fern'].node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value", "Roughness", true)""",
+]
+
+MAKER_RULES = [
+    "When the user wants an object the scene does not have, use find_makers and make_object; for a drawing or a "
+    "pattern on a surface, find_makers with kind 'image' and make_pattern. Never run them without a button: a run "
+    "costs money. Give each maker its own button that carries its price, as in the example.",
+    "After that button, add Prop controls for the new object under its final name; its material has the same name. "
+    "They wait until it has arrived. It comes with a colour texture, so offer Roughness, turning and moving, and no "
+    "ColorWheel.",
+    "Describe what to make in the prompt in one plain sentence: the object, its material and colour, alone, with no "
+    "background.",
+]

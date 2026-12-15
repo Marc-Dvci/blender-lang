@@ -79,7 +79,8 @@ def from_spec(spec: dict[str, Any], action_specs: dict[str, Any]) -> Library:
 
 
 @cache
-def system_prompt(edit_mode: bool = False) -> str:
+def system_prompt(edit_mode: bool = False, makers: bool = False) -> str:
+    """The prompt for a new answer or an edit. ``makers`` adds the tools that make things outside Blender."""
     from .scene import tools
 
     options = load_data("openui-prompt-options.json")
@@ -90,9 +91,16 @@ def system_prompt(edit_mode: bool = False) -> str:
                 "promptOptions": {
                     "preamble": blender_group.PREAMBLE,
                     "examples": [*options.get("examples", []), *blender_group.EXAMPLES],
-                    "toolExamples": blender_group.TOOL_EXAMPLES,
-                    "additionalRules": [*options.get("additionalRules", []), *blender_group.RULES],
-                    "tools": tools.TOOL_SPECS,
+                    "toolExamples": [
+                        *blender_group.TOOL_EXAMPLES,
+                        *(blender_group.MAKER_EXAMPLES if makers else []),
+                    ],
+                    "additionalRules": [
+                        *options.get("additionalRules", []),
+                        *blender_group.RULES,
+                        *(blender_group.MAKER_RULES if makers else []),
+                    ],
+                    "tools": [*tools.TOOL_SPECS, *(tools.MAKER_SPECS if makers else [])],
                     "editMode": edit_mode,
                 },
             }
@@ -331,8 +339,14 @@ def needs_validation(action: Any) -> bool:
     )
 
 
-def trigger(view: Any, label: str, form: str | None, action: Any) -> None:
-    """Run an action plan to completion now (inside the operator that owns the undo step)."""
+def trigger(
+    view: Any, label: str, form: str | None, action: Any, outside: Callable[[], bool] = lambda: False
+) -> None:
+    """Run an action plan now, inside the operator that owns the undo step.
+
+    ``outside`` tells when the plan waits for something made outside Blender. That takes a minute, so the rest of the
+    plan goes on in the loop's next steps and Blender stays responsive.
+    """
     event_loop = loop.get_loop()
     coroutine = view.trigger_action(label, form, action)
     if not asyncio.iscoroutine(coroutine):
@@ -341,4 +355,8 @@ def trigger(view: Any, label: str, form: str | None, action: Any) -> None:
         # Called from inside a loop callback: the plan finishes on the loop's next steps instead.
         event_loop.create_task(coroutine)
         return
-    event_loop.run_until_complete(coroutine)
+    task = event_loop.create_task(coroutine)
+    while not task.done() and not outside():
+        event_loop.run_until_complete(asyncio.wait({task}, timeout=0.01))
+    if task.done():
+        task.result()

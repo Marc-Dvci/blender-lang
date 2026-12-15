@@ -20,6 +20,7 @@ import bpy
 from . import checks, engine, llm, loop, preferences, replay
 from .render import fields
 from .scene import context as scene_context
+from .scene import makers
 
 _ids = itertools.count(1)
 
@@ -66,6 +67,8 @@ class Answer:
     repairs: list[dict[str, Any]] = field(default_factory=list)
     followups: list[dict[str, Any]] = field(default_factory=list)  # recorded edits this answer can still play
     edits: list[str] = field(default_factory=list)  # the questions whose edits are merged into it
+    runs: list[dict[str, Any]] = field(default_factory=list)  # recorded runs of the makers, for a replay
+    making: makers.Making | None = None  # the maker at work for this answer
     _actions: dict[str, ActionEntry] = field(default_factory=dict)
     _callbacks: dict[str, Callable[[], None]] = field(default_factory=dict)
     _validators: dict[tuple[str | None, str], tuple[Any, Callable[[], Any]]] = field(default_factory=dict)
@@ -174,7 +177,7 @@ class Answer:
             if not self.validate_form(entry.form):
                 return False
         # Run the plan now, so the operator that pressed the button owns the undo step.
-        engine.trigger(self.view, entry.label, entry.form, entry.action)
+        engine.trigger(self.view, entry.label, entry.form, entry.action, lambda: self.making is not None)
         self.mark_dirty()
         return True
 
@@ -194,6 +197,10 @@ class Session:
     @property
     def busy(self) -> bool:
         return any(a.streaming for a in self.answers)
+
+    @property
+    def making(self) -> bool:
+        return any(a.making is not None for a in self.answers)
 
     def find(self, answer_id: str) -> Answer | None:
         return next((a for a in self.answers if a.id == answer_id), None)
@@ -231,7 +238,8 @@ class Session:
             answer.streaming = False
             answer.mark_dirty()
             return answer
-        messages = [{"role": "system", "content": engine.system_prompt(edit_mode=edit_of is not None)}]
+        prompt_for = engine.system_prompt(edit_mode=edit_of is not None, makers=makers.available())
+        messages = [{"role": "system", "content": prompt_for}]
         messages += self.prompt_history[-6:]
         messages.append({"role": "user", "content": content})
         self._stream(answer, messages, answer.recording)
@@ -304,14 +312,16 @@ class Session:
         answer.streaming = True
         answer.mark_dirty()
         messages = [
-            {"role": "system", "content": engine.system_prompt(edit_mode=True)},
+            {"role": "system", "content": engine.system_prompt(edit_mode=True, makers=makers.available())},
             {"role": "user", "content": content},
         ]
         self._stream(answer, messages, chunks)
 
     def replay(self, recording: replay.Recording, speed: float = 1.0) -> Answer:
         """Stream a recorded answer, and its repairs, with their original timing (no model or key)."""
-        answer = Answer(prompt=recording.prompt, followups=list(recording.followups))
+        answer = Answer(
+            prompt=recording.prompt, followups=list(recording.followups), runs=list(recording.runs)
+        )
         self.answers.append(answer)
 
         def on_delta(text: str) -> None:
@@ -368,8 +378,10 @@ class Session:
         return True
 
     def stop(self) -> None:
-        """Stop every answer still arriving, from the network or from a recording."""
+        """Stop every answer still arriving, from the network or from a recording, and every maker at work."""
         for answer in self.answers:
+            if answer.making is not None:
+                answer.making.stop.set()
             if answer.streaming:
                 _halt(answer)
                 answer.streaming = False
@@ -416,7 +428,9 @@ class Session:
 
 
 def _halt(answer: Answer) -> None:
-    """Cancel what is still on its way to an answer: its network stream and the chunks of a replay."""
+    """Cancel what is still on its way to an answer: its network stream, the chunks of a replay, a maker's run."""
+    if answer.making is not None:
+        answer.making.stop.set()
     if answer.stream is not None:
         answer.stream.cancel()
     for timer in answer.replay_timers:
@@ -451,7 +465,7 @@ def tick() -> bool:
             changed = True
     if fields.flush():
         changed = True
-    if changed:
+    if changed or SESSION.making:  # the panel counts the seconds of a run
         redraw()
     return SESSION.busy
 

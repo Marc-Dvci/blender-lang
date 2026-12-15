@@ -14,8 +14,9 @@ from typing import Any
 import bpy
 from mathutils import Vector
 
+from .. import monid
 from . import context as scene_context
-from . import paths
+from . import makers, paths
 
 
 class ToolError(RuntimeError):
@@ -375,19 +376,32 @@ class SceneTools:
         self.answer = answer
 
     def call_tool(self, name: str, args: dict[str, Any]) -> Any:
+        if self.answer.in_scene() and name in makers.QUERIES:
+            return self._made(makers.QUERIES[name], args)
         if not self.answer.in_scene() or name not in QUERIES:
             raise ToolError(f"Unavailable scene query: {name}")
         return {"structuredContent": QUERIES[name](args)}
 
     def call_mutation(self, name: str, args: dict[str, Any]) -> Any:
+        if self.answer.in_scene() and name in makers.MUTATIONS:
+            return self._made(makers.MUTATIONS[name], args)
         if not self.answer.in_scene() or name not in MUTATIONS:
             raise ToolError(f"Unavailable scene change: {name}")
         return {"structuredContent": MUTATIONS[name](args)}
 
+    async def _made(self, tool: makers.Tool, args: dict[str, Any]) -> dict[str, Any]:
+        """A tool outside Blender takes seconds or minutes: the runtime awaits it and shows it as loading."""
+        try:
+            return {"structuredContent": await tool(self.answer, args)}
+        except monid.MonidError as error:
+            # Said under the answer too: the user pressed a button and waited for this.
+            self.answer.notice = str(error)
+            raise
 
-def provider() -> dict[str, Callable[[dict[str, Any]], Any]]:
-    """The tool map the OpenUI runtime calls (queries and mutations share one namespace)."""
-    return {**QUERIES, **MUTATIONS}
+
+def names() -> tuple[set[str], set[str]]:
+    """The tools an answer may name: those it can read with ``Query`` and those it can run with ``Mutation``."""
+    return {*QUERIES, *makers.QUERIES}, {*MUTATIONS, *makers.MUTATIONS}
 
 
 def _obj(properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
@@ -519,5 +533,37 @@ TOOL_SPECS: list[dict[str, Any]] = [
             }
         ),
         "outputSchema": _obj({"light": _STR, "energy": _NUM}),
+    },
+]
+
+# Told to the model only when a Monid key is set: without one these tools can make nothing.
+MAKER_SPECS: list[dict[str, Any]] = [
+    {
+        "name": "find_makers",
+        "description": "Services outside Blender that make a 3D model (kind: 'model') or an image (kind: 'image') from "
+        "words, cheapest first, each with the price of one run. Free to ask.",
+        "inputSchema": _obj({"kind": {**_STR, "enum": ["model", "image"]}}, ["kind"]),
+        "outputSchema": _obj({"rows": _ROWS, "count": _NUM, "balance": _STR}),
+    },
+    {
+        "name": "make_object",
+        "description": "Has a maker build a new object, brings it in under name, height metres tall, standing beside "
+        "next_to. Takes about a minute and costs the price listed. Undoable.",
+        "inputSchema": _obj(
+            {"prompt": _STR, "name": _STR, "maker": _STR, "height": _NUM, "next_to": _STR},
+            ["prompt", "name", "maker"],
+        ),
+        "outputSchema": _obj(
+            {"object": _STR, "material": _STR, "maker": _STR, "price": _STR, "seconds": _NUM}
+        ),
+    },
+    {
+        "name": "make_pattern",
+        "description": "Has a maker draw an image and wraps it on a material's colour; scale repeats it. Costs the "
+        "price listed. Undoable.",
+        "inputSchema": _obj(
+            {"prompt": _STR, "material": _STR, "maker": _STR, "scale": _NUM}, ["prompt", "material", "maker"]
+        ),
+        "outputSchema": _obj({"material": _STR, "maker": _STR, "price": _STR, "seconds": _NUM}),
     },
 ]

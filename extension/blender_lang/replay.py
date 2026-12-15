@@ -34,6 +34,9 @@ class Recording:
     repairs: list[dict[str, Any]] = field(default_factory=list)
     # Edits asked for afterwards: {"prompt": ..., "chunks": [[t, text], ...]}.
     followups: list[dict[str, Any]] = field(default_factory=list)
+    # What makers outside Blender returned: {"tool", "result"} for a list, {"tool", "maker", "cost", "seconds", "file"}
+    # for something made. Files lie beside the recording.
+    runs: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def first_token(self) -> float | None:
@@ -63,6 +66,11 @@ class Recording:
                 {"prompt": f["prompt"], "chunks": [[round(t, 4), text] for t, text in f["chunks"]]}
                 for f in self.followups
             ],
+            **(
+                {"runs": [{**r, "file": Path(r["file"]).name} if "file" in r else r for r in self.runs]}
+                if self.runs
+                else {}
+            ),
         }
 
     @classmethod
@@ -86,12 +94,17 @@ class Recording:
                 {"prompt": str(f["prompt"]), "chunks": [(float(t), str(x)) for t, x in f["chunks"]]}
                 for f in data.get("followups") or []
             ],
+            runs=[dict(r) for r in data.get("runs") or []],
         )
 
 
 def load(path: str | os.PathLike[str]) -> Recording:
     with open(path, encoding="utf-8") as handle:
-        return Recording.from_json(json.load(handle))
+        recording = Recording.from_json(json.load(handle))
+    for run in recording.runs:
+        if "file" in run:
+            run["file"] = str(Path(path).parent / Path(run["file"]).name)
+    return recording
 
 
 def save(recording: Recording, path: str | os.PathLike[str]) -> None:

@@ -109,6 +109,11 @@ def color_wheel(ctx: DrawContext, p: dict[str, Any]) -> None:
     if binding.rna.type != "FLOAT" or binding.rna.subtype not in {"COLOR", "COLOR_GAMMA"}:
         _error(ctx, f"{path} is not a colour")
         return
+    if isinstance(binding.owner, bpy.types.NodeSocket) and binding.owner.is_linked:
+        row = ctx.layout.row()
+        row.enabled = False
+        row.label(text=f"{p.get('label') or binding.label}: set by a texture", icon="TEXTURE")
+        return
     col = ctx.layout.column(align=True)
     col.label(text=str(p.get("label") or binding.label))
     col.template_color_picker(binding.owner, binding.prop, value_slider=True)
@@ -126,7 +131,11 @@ def _material(name: Any) -> bpy.types.Material | None:
 def material_preview(ctx: DrawContext, p: dict[str, Any]) -> None:
     material = _material(p.get("material"))
     if material is None:
-        _error(ctx, f"No material '{p.get('material') or 'on the active object'}'")
+        name = str(p.get("material") or "")
+        if name in checks.created_names(ctx.answer.program):
+            _absent(ctx, "Preview", paths.PathError("not made yet", missing=name))
+        else:
+            _error(ctx, f"No material '{name or 'on the active object'}'")
         return
     col = ctx.layout.column()
     col.template_preview(material, show_buttons=bool(p.get("showButtons", False)))

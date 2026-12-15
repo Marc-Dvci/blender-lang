@@ -40,7 +40,9 @@ def draw_value(ctx: DrawContext, value: Any) -> None:
         for index, item in enumerate(value):
             draw_value(ctx.at(key=index), item)
     elif isinstance(value, dict):
-        ctx.label(value)
+        # A query or a mutation listed among the widgets has nothing to show: its values are read by the others.
+        if not {"status", "rows"} & value.keys():
+            ctx.label(value)
     else:
         ctx.label(value)
 

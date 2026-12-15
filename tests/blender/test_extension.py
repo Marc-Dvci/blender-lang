@@ -1010,6 +1010,43 @@ class ExtensionTest(unittest.TestCase):
             self.assertNotIn("status", texts)
             self.assertNotIn("balance", texts)
 
+    def test_a_made_object_stands_where_the_user_sees_it(self) -> None:
+        makers = module("scene.makers")
+        mug = bpy.data.objects["Mug"]
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.crate(folder)
+            try:
+                # The sidebar covers everything right of the mug, so the left side wins.
+                hidden = lambda _view, box, _others: float(box[1].x > 0.05)  # noqa: E731
+                with patch.object(makers, "_hidden", hidden):
+                    crate = makers.place(makers.import_model(path, "Crate"), mug, 0.05)
+                self.assertLess(makers._bounds([crate])[1].x, makers._bounds([mug])[0].x)
+                # A spot something already stands on is never taken, however well it is seen.
+                second = makers.place(makers.import_model(path, "Crate"), mug, 0.05)
+                with patch.object(makers, "_hidden", hidden):
+                    third = makers.place(makers.import_model(path, "Crate"), mug, 0.05)
+                boxes = [makers._bounds([o]) for o in (crate, second, third)]
+                for a, b in ((0, 1), (0, 2), (1, 2)):
+                    apart = any(
+                        boxes[a][1][i] <= boxes[b][0][i] or boxes[b][1][i] <= boxes[a][0][i] for i in (0, 1)
+                    )
+                    self.assertTrue(apart, (a, b))
+            finally:
+                self.forget_crates()
+
+    def test_a_narrow_table_gives_a_column_the_width_its_text_needs(self) -> None:
+        tables = module("render.components.tables")
+        rows = '[Col("Maker", ["Tripo h-series", "Meshy, mesh only"]), Col("Wait", ["85 s", "44 s"]), Col("Price", ["$0.20", "$0.15"])]'
+        answer = self.answer(f"root = Stack([t])\nt = Table({rows})")
+        context = self.context_module.DrawContext(answer=answer, layout=Layout(), width=300.0)
+        cols = [{"label": "Maker"}, {"label": "Wait"}, {"label": "Price"}]
+        data = [["Tripo h-series", "Meshy, mesh only"], ["85 s", "44 s"], ["$0.20", "$0.15"]]
+        widths = tables._widths(context, cols, data, [0, 1])
+        self.assertGreater(widths[0], 2 * widths[1])
+        context.width = 900.0
+        self.assertIsNone(tables._widths(context, cols, data, [0, 1]))
+        self.assertIn("Tripo h-series", self.render(answer).texts())
+
     def test_the_newest_made_object_has_the_name_its_controls_use(self) -> None:
         makers = module("scene.makers")
         with tempfile.TemporaryDirectory() as folder:

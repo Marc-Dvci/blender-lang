@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import bpy
+from bpy_extras.view3d_utils import location_3d_to_region_2d
 from mathutils import Matrix, Vector
 
 from .. import monid, preferences
@@ -295,33 +296,113 @@ def _bounds(objects: list[bpy.types.Object]) -> tuple[Vector, Vector]:
     )
 
 
+# Where a new object may stand around its neighbour, the plainest first.
+_AROUND = ((1, 0), (-1, 0), (-1, -1), (1, -1), (0, -1), (-1, 1), (1, 1), (0, 1))
+
+
 def place(obj: bpy.types.Object, beside: bpy.types.Object | None, height: float) -> bpy.types.Object:
-    """Give the object a real height and stand it on the same ground as ``beside``, on the side with more room."""
+    """Give the object a real height and stand it on the same ground as ``beside``, clear of the rest and in view."""
     low, high = _bounds([obj])
-    others = [o for o in bpy.context.scene.objects if o.type == "MESH" and o is not obj and not o.hide_get()]
-    if beside is not None:
-        near_low, near_high = _bounds([beside, *(c for c in beside.children_recursive if c.type == "MESH")])
-        height = height or (near_high.z - near_low.z) * 1.1
-    obj.scale *= (height or 1.0) / max(high.z - low.z, 1e-6)
-    if beside is not None:
-        low, high = _bounds([obj])
-        half = (high.x - low.x) / 2
-        gap = (near_high.x - near_low.x) * 0.25
-        middle = (near_low.y + near_high.y) / 2
-        spots = [near_high.x + gap + half, near_low.x - gap - half]
+    if beside is None:
+        obj.scale *= (height or 1.0) / max(high.z - low.z, 1e-6)
+        bpy.context.view_layer.update()
+        return obj
+    family = [beside, *(c for c in beside.children_recursive if c.type == "MESH")]
+    near_low, near_high = _bounds(family)
+    obj.scale *= (height or (near_high.z - near_low.z) * 1.1) / max(high.z - low.z, 1e-6)
+    low, high = _bounds([obj])
+    size, near = high - low, near_high - near_low
+    middle = (near_low + near_high) / 2
+    ground = near_low.z
+    others = [
+        _bounds([o])
+        for o in bpy.context.scene.objects
+        if o.type == "MESH" and o is not obj and o not in family and not o.hide_get()
+    ]
+    # What lies under the neighbour is the ground, not something to keep clear of.
+    others = [box for box in others if box[1].z > ground + near.z * 0.1]
+    gap = max(near.x, near.y) * 0.25
+    view = _view()
 
-        def crowd(x: float) -> int:
-            return sum(
-                1
-                for other in others
-                if other is not beside
-                and other.parent is not beside
-                and (other.matrix_world.translation.xy - Vector((x, middle))).length < half * 2.5
-            )
+    def score(order: int) -> tuple[bool, float, int]:
+        spot = spots[order]
+        box = (spot - Vector((size.x / 2, size.y / 2, 0)), spot + Vector((size.x / 2, size.y / 2, size.z)))
+        taken = any(
+            all(a[0][i] < b[1][i] and b[0][i] < a[1][i] for i in range(3)) for a in [box] for b in others
+        )
+        return taken, _hidden(view, box, [(near_low, near_high), *others]), order
 
-        obj.location = (min(spots, key=crowd), middle, near_low.z)
+    reach = Vector(((near.x + size.x) / 2 + gap, (near.y + size.y) / 2 + gap))
+    spots = [Vector((middle.x + x * reach.x, middle.y + y * reach.y, ground)) for x, y in _AROUND]
+    obj.location = spots[min(score(order) for order in range(len(spots)))[2]]
     bpy.context.view_layer.update()
     return obj
+
+
+@dataclass(slots=True)
+class _View:
+    """The viewport the user looks at, and the part of it no sidebar covers."""
+
+    region: Any
+    space: Any
+    left: float
+    right: float
+
+
+def _view() -> _View | None:
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type != "VIEW_3D":
+                continue
+            regions = {r.type: r for r in area.regions}
+            main, side = regions["WINDOW"], regions.get("UI")
+            if bpy.app.background or main.width < 50:
+                return None
+            left, right = 0.0, float(main.width)
+            if side is not None and side.width > 1 and bpy.context.preferences.system.use_region_overlap:
+                if side.x > main.x + main.width / 2:
+                    right = float(side.x - main.x)
+                else:
+                    left = float(side.x + side.width - main.x)
+            return _View(main, area.spaces.active.region_3d, left, right)
+    return None
+
+
+def _flat(view: _View, box: tuple[Vector, Vector]) -> tuple[float, float, float, float] | None:
+    """A box as the viewport shows it: left, bottom, right, top in pixels, or None when part of it is behind."""
+    low, high = box
+    points = []
+    for x in (low.x, high.x):
+        for y in (low.y, high.y):
+            for z in (low.z, high.z):
+                at = location_3d_to_region_2d(view.region, view.space, Vector((x, y, z)))
+                if at is None:
+                    return None
+                points.append(at)
+    return (
+        min(p.x for p in points),
+        min(p.y for p in points),
+        max(p.x for p in points),
+        max(p.y for p in points),
+    )
+
+
+def _hidden(view: _View | None, box: tuple[Vector, Vector], others: list[tuple[Vector, Vector]]) -> float:
+    """How much of a spot the user would not see there, or would lose behind it: 0 is in plain view."""
+    if view is None:
+        return 0.0
+    mine = _flat(view, box)
+    if mine is None:
+        return 10.0
+
+    def shared(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
+        return max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+
+    area = max(1.0, (mine[2] - mine[0]) * (mine[3] - mine[1]))
+    outside = 1 - shared(mine, (view.left, 0.0, view.right, float(view.region.height))) / area
+    behind = sum(shared(mine, flat) / area for flat in (_flat(view, other) for other in others) if flat)
+    # Being cut off is worse than overlapping a little; tenths are enough to choose by.
+    return round(2 * outside + behind, 1)
 
 
 # ─── a pattern ──────────────────────────────────────────────────────────────

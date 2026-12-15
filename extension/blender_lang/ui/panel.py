@@ -8,7 +8,7 @@ import bpy
 
 from .. import engine, preferences
 from ..render import draw, text
-from ..render.context import DrawContext
+from ..render.context import SUBPANEL, DrawContext
 from ..scene import studio
 from ..session import SESSION, Answer
 from . import pins
@@ -96,7 +96,8 @@ def draw_answer(layout: bpy.types.UILayout, answer: Answer, width: float, show_d
         row.alert = True
         text.label(row, answer.error, width, icon="ERROR")
     if answer.notice:
-        text.label(layout.row(), answer.notice, width, icon="INFO")
+        # The answer's sub-panel and its scroll bar take a little of the width.
+        text.label(layout.row(), answer.notice, width - SUBPANEL * 2 * text.ui_scale(), icon="INFO")
     if show_details and not answer.streaming:
         _details(layout, answer)
 

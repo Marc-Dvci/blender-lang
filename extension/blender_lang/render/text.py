@@ -23,6 +23,11 @@ def _text_width(text: str, size: int) -> float:
     return float(blf.dimensions(0, text)[0])
 
 
+def width(text: str) -> float:
+    """How many pixels ``text`` takes in Blender's UI font."""
+    return _text_width(str(text), max(8, round(11 * ui_scale())))
+
+
 def wrap(text: str, width_px: float) -> list[str]:
     """Split ``text`` into lines that fit ``width_px`` with Blender's UI font."""
     size = max(8, round(11 * ui_scale()))

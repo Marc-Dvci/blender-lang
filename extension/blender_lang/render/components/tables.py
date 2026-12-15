@@ -6,7 +6,7 @@ from typing import Any
 
 from ... import engine
 from .. import fields, text
-from ..context import DrawContext
+from ..context import BOX, DrawContext
 from ..draw import component, draw_value
 from . import common
 
@@ -23,6 +23,40 @@ def _sort_key(value: Any) -> tuple[int, Any]:
     if isinstance(value, int | float):
         return (0, value)
     return (2, str(value).lower())
+
+
+def _need(value: Any) -> float:
+    """The pixels a cell needs to show its text whole, with the padding of a label or a button."""
+    if isinstance(value, list):
+        return sum(_need(item) for item in value)
+    if engine.is_element(value):
+        value = common.props(value).get("label") or common.props(value).get("text") or ""
+    return text.width(_cell_text(value)) + 22 * text.ui_scale()
+
+
+def _widths(
+    ctx: DrawContext, cols: list[dict[str, Any]], data: list[Any], rows: list[int]
+) -> list[float] | None:
+    """The share of the line each column gets, or None while equal columns show every cell whole."""
+    needs = [
+        max([_need(str(c.get("label", ""))), *(_need(d[r]) for r in rows if r < len(d))])
+        for c, d in zip(cols, data, strict=True)
+    ]
+    room = ctx.width - BOX * text.ui_scale()
+    if len(needs) < 2 or max(needs) <= room / len(needs):
+        return None
+    return needs
+
+
+def _line(layout: Any, widths: list[float]) -> list[Any]:
+    """One row of cells with these shares of the width."""
+    cells, rest, left = [], layout, sum(widths)
+    for width in widths[:-1]:
+        rest = rest.split(factor=width / left, align=True)
+        cells.append(rest.row(align=True))
+        left -= width
+    cells.append(rest.row(align=True))
+    return cells
 
 
 @component("Table")
@@ -43,16 +77,23 @@ def table(ctx: DrawContext, p: dict[str, Any]) -> None:
     page = min(page, pages - 1)
 
     box = ctx.layout.box()
+    shown = order[page * PAGE_SIZE : (page + 1) * PAGE_SIZE]
+    widths = _widths(ctx, cols, data, shown)
     grid = box.grid_flow(row_major=True, columns=len(cols), even_columns=True, align=True)
+    lines = iter(()) if widths is None else (_line(box, widths) for _ in range(len(shown) + 1))
+    head = next(lines, None)
     for index, col in enumerate(cols):
         active = sort is not None and sort[0] == index
         icon = ("SORT_DESC" if sort[1] else "SORT_ASC") if active else "NONE"
         next_sort = (index, not sort[1]) if active else (index, False)
-        common.ui_button(ctx, grid, "sort", next_sort, str(col.get("label", "")), icon)
-    for r in order[page * PAGE_SIZE : (page + 1) * PAGE_SIZE]:
+        common.ui_button(
+            ctx, head[index] if head else grid, "sort", next_sort, str(col.get("label", "")), icon
+        )
+    for r in shown:
+        line = next(lines, None)
         for index, col in enumerate(cols):
             value = data[index][r] if r < len(data[index]) else None
-            cell = grid.row()
+            cell = line[index] if line else grid.row()
             if engine.is_element(value) or (
                 isinstance(value, list) and any(engine.is_element(v) for v in value)
             ):

@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 BASE_URL = "https://api.monid.ai"
-USER_AGENT = "blender-lang/1.3.0"
+USER_AGENT = "blender-lang/1.4.0"
 
 # What an answer can ask for: the words and the category the catalogue is searched with, and the files a run must
 # give back.

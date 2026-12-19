@@ -106,6 +106,33 @@ class ExtensionTest(unittest.TestCase):
         self.assertEqual(missing, [])
         self.assertEqual(len(spec["components"]), 88)
 
+    def test_a_component_that_throws_shows_its_error_and_the_rest_still_draws(self) -> None:
+        # Spec section 10: generated content, including a renderer that throws, must not crash the host.
+        def broken(ctx: Any, props: Any) -> None:
+            raise ValueError("cannot draw this")
+
+        answer = self.answer(
+            'root = Stack([c, t])\nc = Callout("info", "Title", "Body")\nt = TextContent("still here")'
+        )
+        with patch.dict(self.draw.REGISTRY, {"Callout": broken}):
+            texts = self.render(answer).texts()
+        self.assertEqual(list(answer.render_errors.values()), ["Callout: cannot draw this"])
+        self.assertIn("Callout: cannot draw this", texts)
+        self.assertIn("still here", texts)
+
+    def test_a_component_with_no_draw_function_is_named_not_left_blank(self) -> None:
+        # Spec section 10: a host hook for unknown components shows a diagnostic instead of blank space.
+        answer = self.answer(
+            'root = Stack([c, t])\nc = Callout("info", "Title", "Body")\nt = TextContent("still here")'
+        )
+        registry = {k: v for k, v in self.draw.REGISTRY.items() if k != "Callout"}
+        with patch.dict(self.draw.REGISTRY, registry, clear=True):
+            layout = self.render(answer)
+        named = [c for c in layout.calls("label") if c["args"].get("text") == "Callout"]
+        self.assertEqual([c["args"].get("icon") for c in named], ["QUESTION"])
+        self.assertIn("still here", layout.texts())
+        self.assertEqual(answer.render_errors, {})
+
     def test_system_prompt_teaches_the_blender_group_and_scene_tools(self) -> None:
         prompt = self.engine.system_prompt()
         self.assertIn("### Blender", prompt)
@@ -315,6 +342,47 @@ class ExtensionTest(unittest.TestCase):
         self.assertFalse(answer.press(self.button_key(answer, "Send")))
         self.assertIn(("f", "name"), answer.field_errors)
         self.assertEqual(len(self.session.SESSION.answers), 1)
+
+    def test_a_range_slider_is_checked_number_by_number(self) -> None:
+        def slider_form(value: str, rules: str) -> Any:
+            self.session.SESSION.clear()
+            return self.answer(
+                'root = Stack([f])\nf = Form("f", Buttons([Button("Send", @SelectObjects(["Table"]), '
+                '"primary")]), [FormControl("Price", Slider("price", "continuous", 0, 100, 1, '
+                f'{value}, "Price", {rules}))])'
+            )
+
+        # The upper number breaks the rule: the submit stops and the field says why.
+        answer = slider_form("[20, 80]", "{max: 50}")
+        self.render(answer)
+        self.assertFalse(answer.press(self.button_key(answer, "Send")))
+        self.assertEqual(answer.field_errors[("f", "price")], "Must be no more than 50")
+        # Both numbers meet the rule; and numeric accepts a slider that has a value.
+        for value, rules in (("[20, 80]", "{max: 100}"), ("[40]", "{numeric: true}")):
+            answer = slider_form(value, rules)
+            self.render(answer)
+            self.assertTrue(answer.press(self.button_key(answer, "Send")), rules)
+            self.assertEqual(answer.field_errors, {})
+
+    def test_series_with_one_stack_id_share_a_bar(self) -> None:
+        charts = module("render.charts")
+        series = [("Desktop", [11.0]), ("Android", [10.0]), ("iOS", [9.0])]
+        groups = {"Android": "mobile", "iOS": "mobile"}
+        answer = self.answer(
+            'root = Stack([c])\nc = BarChart(["Mon"], [Series("Desktop", [11]), Series("Android", [10]), '
+            'Series("iOS", [9])], "grouped", "Day", "Users", null, {Android: "mobile", iOS: "mobile"})'
+        )
+        texts = self.render(answer).texts()
+        self.assertEqual(answer.render_errors, {})
+        # Android and iOS stack to 19, so the axis reaches 19, not 11.
+        self.assertTrue(any("range 0 to 19" in text for text in texts), texts)
+
+        def image(variant: str, stack_groups: Any) -> Any:
+            return charts.cartesian("bar", ["Mon"], series, variant, (240, 240), stack_groups)
+
+        self.assertFalse((image("grouped", groups) == image("grouped", None)).all())
+        # A stacked chart ignores stack groups, as OpenUI's own BarChart does.
+        self.assertTrue((image("stacked", groups) == image("stacked", None)).all())
 
     def test_a_field_an_edit_removes_stops_blocking_the_form(self) -> None:
         send = 'Button("Send", @SelectObjects(["Table"]), "primary")'

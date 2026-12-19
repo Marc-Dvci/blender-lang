@@ -10,6 +10,8 @@ import unicodedata
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
+from ._collation_table import CONTRACTIONS, EXPANSIONS, IGNORABLE, MARKS, WEIGHTS
+
 __all__ = [
     "UNDEFINED",
     "Undefined",
@@ -279,6 +281,8 @@ def to_fixed(x: float, digits: int) -> str:
         return "NaN"
     if math.isinf(x):
         return "Infinity" if x > 0 else "-Infinity"
+    if x == 0:
+        x = 0.0  # -0 is not below zero, so it prints without a sign
     d = Decimal(x).quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
     return f"{d:.{digits}f}"
 
@@ -468,24 +472,77 @@ def json_parse(s: str) -> Any:
 # ─── Collation ───────────────────────────────────────────────────────────────
 
 
-def _collation_key(s: str) -> tuple[str, tuple[int, ...], tuple[int, ...]]:
-    """An ICU-like three-level key: base letters casefolded, then accents, then case (lower first)."""
-    primary: list[str] = []
-    secondary: list[int] = []
-    tertiary: list[int] = []
-    for c in s:
-        d = unicodedata.normalize("NFD", c)
-        base = d[0]
-        primary.append(base.casefold())
-        secondary.append(1 if len(d) > 1 else 0)
-        tertiary.append(0 if c.islower() else 1 if c.isupper() else 0)
-    return "".join(primary), tuple(secondary), tuple(tertiary)
+# Unknown characters sort after the table, by code point; unknown marks count as accents after the known ones.
+_UNKNOWN_PRIMARY = 1_000_000
+_UNKNOWN_MARK = 10_000
+
+
+def _collation_elements(s: str) -> list[tuple[float, float, float]]:
+    """ICU's collation elements for ``s``: (letter, accent, case) weights, 0 where an element does not
+    count at that level. An accented character is its letter followed by its marks, in canonical order."""
+    out: list[tuple[float, float, float]] = []
+    marks: list[str] = []  # the marks of the letter being read
+
+    def flush() -> None:
+        if marks:
+            for mark in unicodedata.normalize("NFD", "a" + "".join(marks))[1:]:  # canonical order
+                weight = MARKS.get(mark)
+                if weight is None:
+                    out.append((0, _UNKNOWN_MARK + ord(mark), 0))
+                elif weight:
+                    out.append((0, weight, 0))
+            marks.clear()
+
+    text = unicodedata.normalize("NFC", s)
+    for pair, single in CONTRACTIONS.items():
+        text = text.replace(pair, single)
+    for c in text:
+        if c in IGNORABLE:
+            continue
+        if c not in WEIGHTS and unicodedata.category(c).startswith("M"):
+            marks.append(c)
+            continue
+        flush()
+        decomposed = unicodedata.normalize("NFD", c)
+        if c in WEIGHTS or c in EXPANSIONS or decomposed == c:
+            out.extend(_char_elements(c))
+        else:
+            out.extend(_char_elements(decomposed[0]))
+            marks.extend(decomposed[1:])
+    flush()
+    return out
+
+
+def _char_elements(c: str) -> list[tuple[float, float, float]]:
+    """The elements of one base character: a letter of the table, several letters, or an unknown one."""
+    weights = WEIGHTS.get(c)
+    if weights is not None:
+        letter, own_accent, case = weights
+        return [(letter, 1, case + 1)] + ([(0, own_accent, 0)] if own_accent else [])
+    expansion = EXPANSIONS.get(c)
+    if expansion is not None:
+        letters, level, side, accent = expansion
+        elements = [list(e) for e in _collation_elements(letters)]
+        if level == 2:
+            elements.insert(1, [0, accent, 0])  # the accent comes right after the first letter (`æ` > `äe`)
+        else:
+            last = max(i for i, e in enumerate(elements) if e[0])
+            elements[last][2] += 0.5 * side
+        return [(e[0], e[1], e[2]) for e in elements]
+    unknown = unicodedata.normalize("NFD", c)[0].casefold()[0]
+    return [(_UNKNOWN_PRIMARY + ord(unknown), 1, 2 if c.isupper() else 1)]
 
 
 def locale_compare(a: str, b: str) -> int:
-    """String.prototype.localeCompare with no arguments, as @Sort uses it: `a` before `B`, `e` before `é`."""
-    ka, kb = _collation_key(a), _collation_key(b)
-    return (ka > kb) - (ka < kb)
+    """String.prototype.localeCompare with no arguments, as @Sort uses it, on ICU's weights: letters
+    first, then accents, then case. So `a` sorts before `B`, `e` before `é`, `_` before `.`, and `æ` as `ae`."""
+    ea, eb = _collation_elements(a), _collation_elements(b)
+    for level in range(3):
+        ka = [e[level] for e in ea if e[level]]
+        kb = [e[level] for e in eb if e[level]]
+        if ka != kb:
+            return -1 if ka < kb else 1
+    return 0
 
 
 # ─── Regular expressions ─────────────────────────────────────────────────────
@@ -496,11 +553,20 @@ _KNOWN_ESCAPES = frozenset("dDwWsSbBfnrtvcpuxk0123456789")
 _JS_WS_CHARS = "".join(chr(c) for c in sorted(_JS_WS))
 
 
+_JS_QUANTIFIER = re.compile(r"\{\d+(?:,\d*)?\}")
+
+
 def _translate_js_pattern(pattern: str) -> str:
-    """Translate a JavaScript RegExp source (no flags) to Python re syntax."""
+    """Translate a JavaScript RegExp source (no flags) to Python re syntax.
+
+    With no flags, JavaScript keeps its legacy rules (ECMA-262 Annex B): an unknown escape is the letter
+    itself (`\\p` is `p`, `\\u` without four hex digits is `u`, `\\k` is `k` when no group has a name), and a
+    `{` that does not start a quantifier such as `{2}` or `{2,5}` is a brace (`a{,2}` is `a`, `{`, `,`, `2`, `}`).
+    """
     out: list[str] = []
     i, n = 0, len(pattern)
     in_class = False
+    named_groups = re.search(r"\(\?<(?![=!])", pattern) is not None
     while i < n:
         c = pattern[i]
         if c == "\\":
@@ -527,6 +593,18 @@ def _translate_js_pattern(pattern: str) -> str:
             if e == "c" and i + 2 < n and pattern[i + 2].isascii() and pattern[i + 2].isalpha():
                 out.append(chr(ord(pattern[i + 2]) % 32))
                 i += 3
+                continue
+            if e in "ux":
+                out.append(e)  # Annex B identity escape: no hex digits follow
+                i += 2
+                continue
+            if e in "pP" or (e == "k" and not named_groups):
+                out.append(e)  # Annex B identity escape (\p{L} needs the u flag)
+                i += 2
+                continue
+            if e == "B" and in_class:
+                out.append(e)  # [\B] is a B in a class
+                i += 2
                 continue
             if e == "k" and i + 2 < n and pattern[i + 2] == "<":
                 end = pattern.find(">", i + 3)
@@ -575,6 +653,15 @@ def _translate_js_pattern(pattern: str) -> str:
             out.append(c)
             i += 1
             continue
+        if c == "{":
+            quantifier = _JS_QUANTIFIER.match(pattern, i)
+            if quantifier:
+                out.append(quantifier.group())
+                i = quantifier.end()
+            else:
+                out.append("\\{")  # Annex B: a brace that starts no quantifier is a brace
+                i += 1
+            continue
         if c == "$":
             out.append("\\Z")  # JS $ anchors the very end, not before a final newline
             i += 1
@@ -601,23 +688,291 @@ def js_regex_test(pattern: str, value: str) -> bool | None:
 
 _SPECIAL_SCHEMES = frozenset(["http", "https", "ws", "wss", "ftp", "file"])
 _SCHEME = re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*:")
+_C0_OR_SPACE = "".join(chr(c) for c in range(0x21))
+_FORBIDDEN_HOST = frozenset("\x00\t\n\r #/:<>?@[\\]^|")
+_FORBIDDEN_DOMAIN = _FORBIDDEN_HOST | frozenset(chr(c) for c in range(0x20)) | {"%", "\x7f"}
+_HEX = frozenset("0123456789abcdefABCDEF")
+_DIGITS = frozenset("0123456789")
+_IGNORED_IN_DOMAINS = frozenset("\u00ad\u034f\u180b\u180c\u180d\u200b\u2060\ufeff") | frozenset(
+    chr(c) for c in range(0xFE00, 0xFE10)
+)
 
 
 def url_valid(value: str) -> bool:
-    """new URL(value) succeeds: an absolute URL; special schemes need a host."""
-    from urllib.parse import urlsplit
+    """`new URL(value)` succeeds, as the url rule of lang-core checks it: the WHATWG URL parser, with no
+    base URL, accepts the value.
 
-    t = js_trim(value)
-    if not _SCHEME.match(t):
+    Only the steps that can fail are followed: the scheme, the slashes of special schemes, credentials,
+    the host (a domain, an IPv4 or IPv6 address, or an opaque host) and the port. A path, a query or a
+    fragment never makes a URL fail.
+    """
+    t = re.sub("[\t\n\r]", "", value.strip(_C0_OR_SPACE))
+    match = _SCHEME.match(t)
+    if not match:
+        return False  # with no base URL, a URL without a scheme fails
+    scheme = match.group()[:-1].lower()
+    rest = t[match.end() :]
+    if scheme == "file":
+        if len(rest) < 2 or rest[0] not in "/\\" or rest[1] not in "/\\":
+            return True  # a path
+        host = re.split(r"[/\\?#]", rest[2:], maxsplit=1)[0]
+        if host == "" or re.fullmatch(r"[a-zA-Z][:|]", host):
+            return True  # no host, or a Windows drive letter
+        return _host_valid(host, special=True)
+    if scheme in _SPECIAL_SCHEMES:
+        return _authority_valid(rest.lstrip("/\\"), special=True)
+    if rest.startswith("//"):
+        return _authority_valid(rest[2:], special=False)
+    return True  # an opaque path, such as mailto:someone
+
+
+def _authority_valid(rest: str, special: bool) -> bool:
+    authority = re.split(r"[/\\?#]" if special else r"[/?#]", rest, maxsplit=1)[0]
+    if "@" in authority:
+        authority = authority.rsplit("@", 1)[1]
+        if authority == "":
+            return False  # credentials and no host
+    inside_brackets = False
+    for i, c in enumerate(authority):
+        if c == "[":
+            inside_brackets = True
+        elif c == "]":
+            inside_brackets = False
+        elif c == ":" and not inside_brackets:
+            host, port = authority[:i], authority[i + 1 :]
+            if host == "" or not all(d in _DIGITS for d in port):
+                return False
+            if port and int(port) > 65535:
+                return False
+            return _host_valid(host, special)
+    if authority == "":
+        return not special
+    return _host_valid(authority, special)
+
+
+def _host_valid(host: str, special: bool) -> bool:
+    if host.startswith("["):
+        return host.endswith("]") and _ipv6_valid(host[1:-1])
+    if not special:
+        return not any(c in _FORBIDDEN_HOST for c in host)  # an opaque host
+    domain = _percent_decode(host)
+    ascii_domain = _domain_to_ascii(domain)
+    if ascii_domain is None:
         return False
-    try:
-        parts = urlsplit(t)
-    except ValueError:
-        return False
-    if not parts.scheme:
-        return False
-    if parts.scheme.lower() in _SPECIAL_SCHEMES:
-        if parts.scheme.lower() == "file":
-            return True
-        return bool(parts.hostname)
+    if _ends_in_a_number(ascii_domain):
+        return _ipv4_valid(ascii_domain)
     return True
+
+
+def _percent_decode(text: str) -> str:
+    """Percent-decode, then read the bytes as UTF-8 (invalid bytes become U+FFFD)."""
+    data = bytearray()
+    raw = text.encode("utf-8")
+    i = 0
+    while i < len(raw):
+        if raw[i] == 0x25 and i + 2 < len(raw) and chr(raw[i + 1]) in _HEX and chr(raw[i + 2]) in _HEX:
+            data.append(int(raw[i + 1 : i + 3], 16))
+            i += 3
+        else:
+            data.append(raw[i])
+            i += 1
+    return data.decode("utf-8", errors="replace")
+
+
+def _domain_to_ascii(domain: str) -> str | None:
+    labels = domain.split(".")
+    if domain.isascii() and not any(label.lower().startswith("xn--") for label in labels):
+        result: str | None = domain.lower()
+    else:
+        result = _uts46_to_ascii(domain)
+    if not result or any(c in _FORBIDDEN_DOMAIN for c in result):
+        return None
+    return result
+
+
+def _uts46_to_ascii(domain: str) -> str | None:
+    """UTS #46 ToASCII as URLs use it: nontransitional, no hyphen, DNS length or STD3 checks; joiners and
+    bidirectional labels checked. The mapping is NFKC with case folding."""
+    if not _code_points_allowed(domain):
+        return None
+    mapped = "".join(c for c in domain if c not in _IGNORED_IN_DOMAINS)
+    for c in ("\u3002", "\uff0e", "\uff61"):
+        mapped = mapped.replace(c, ".")
+    mapped = unicodedata.normalize("NFC", _nfkc_casefold(mapped))
+    labels = []
+    for label in mapped.split("."):
+        if label.lower().startswith("xn--"):
+            try:
+                decoded = label[4:].encode("ascii").decode("punycode")
+            except (UnicodeError, ValueError):
+                return None
+            if decoded == "" or decoded.isascii() or not _code_points_allowed(decoded):
+                return None
+            if _nfkc_casefold(decoded) != decoded:
+                return None  # a decoded label holds only characters the mapping keeps
+            if not _label_valid(decoded):
+                return None
+            labels.append((decoded, label.lower()))
+        else:
+            if not _label_valid(label):
+                return None
+            ascii_label = label if label.isascii() else "xn--" + label.encode("punycode").decode("ascii")
+            labels.append((label, ascii_label))
+    if any(unicodedata.bidirectional(c) in ("R", "AL", "AN") for label, _ in labels for c in label):
+        if not all(_bidi_label_valid(label) for label, _ in labels):
+            return None
+    return ".".join(ascii_label for _, ascii_label in labels)
+
+
+def _code_points_allowed(text: str) -> bool:
+    """No unassigned, private-use, surrogate or non-ASCII control code point, and no U+FFFD."""
+    for c in text:
+        category = unicodedata.category(c)
+        if category in ("Cn", "Co", "Cs") or c == "\ufffd" or (category == "Cc" and not c.isascii()):
+            return False
+    return True
+
+
+# Nontransitional processing keeps these as they are; capital sharp s becomes ß rather than ss.
+_DEVIATIONS = {"\u00df": "\u00df", "\u03c2": "\u03c2", "\u1e9e": "\u00df"}
+
+
+def _nfkc_casefold(text: str) -> str:
+    folded = "".join(_DEVIATIONS.get(c) or c.casefold() for c in unicodedata.normalize("NFKC", text))
+    return unicodedata.normalize("NFKC", folded)
+
+
+def _label_valid(label: str) -> bool:
+    if label.startswith("xn--") or (label and unicodedata.category(label[0]).startswith("M")):
+        return False
+    for i, c in enumerate(label):
+        # ZWNJ and ZWJ only after a virama (the ContextJ rule both share).
+        if c in "\u200c\u200d" and (i == 0 or unicodedata.combining(label[i - 1]) != 9):
+            return False
+    return True
+
+
+def _bidi_label_valid(label: str) -> bool:
+    """RFC 5893 section 2, for a label of a domain with right-to-left text."""
+    if not label:
+        return True
+    kinds = [unicodedata.bidirectional(c) for c in label]
+    end = [k for k in kinds if k != "NSM"] or kinds
+    if kinds[0] in ("R", "AL"):
+        allowed = {"R", "AL", "AN", "EN", "ES", "CS", "ET", "ON", "BN", "NSM"}
+        if not set(kinds) <= allowed or end[-1] not in ("R", "AL", "EN", "AN"):
+            return False
+        return not ("EN" in kinds and "AN" in kinds)
+    if kinds[0] == "L":
+        allowed = {"L", "EN", "ES", "CS", "ET", "ON", "BN", "NSM"}
+        return set(kinds) <= allowed and end[-1] in ("L", "EN")
+    return False
+
+
+def _ipv4_number(part: str) -> int | None:
+    if part == "":
+        return None
+    radix = 10
+    if len(part) >= 2 and part[:2] in ("0x", "0X"):
+        part, radix = part[2:], 16
+    elif len(part) >= 2 and part[0] == "0":
+        part, radix = part[1:], 8
+    if part == "":
+        return 0
+    digits = {10: _DIGITS, 8: frozenset("01234567"), 16: _HEX}[radix]
+    if not all(c in digits for c in part):
+        return None
+    return int(part, radix)
+
+
+def _ends_in_a_number(host: str) -> bool:
+    parts = host.split(".")
+    if parts[-1] == "":
+        if len(parts) == 1:
+            return False
+        parts.pop()
+    last = parts[-1]
+    if last and all(c in _DIGITS for c in last):
+        return True
+    return _ipv4_number(last) is not None
+
+
+def _ipv4_valid(host: str) -> bool:
+    parts = host.split(".")
+    if parts[-1] == "" and len(parts) > 1:
+        parts.pop()
+    if len(parts) > 4:
+        return False
+    numbers = [_ipv4_number(part) for part in parts]
+    if any(n is None for n in numbers):
+        return False
+    values = [n for n in numbers if n is not None]
+    if any(n > 255 for n in values[:-1]):
+        return False
+    return values[-1] < 1 << (8 * (5 - len(values)))
+
+
+def _ipv6_valid(text: str) -> bool:
+    """The WHATWG IPv6 parser, for success or failure only."""
+    n = len(text)
+    i = 0
+    piece = 0
+    compress: int | None = None
+    if text.startswith(":"):
+        if not text.startswith("::"):
+            return False
+        i, piece = 2, 1
+        compress = piece
+    while i < n:
+        if piece == 8:
+            return False
+        if text[i] == ":":
+            if compress is not None:
+                return False
+            i += 1
+            piece += 1
+            compress = piece
+            continue
+        length = 0
+        while length < 4 and i < n and text[i] in _HEX:
+            i += 1
+            length += 1
+        if i < n and text[i] == ".":
+            if length == 0 or piece > 6:
+                return False
+            i -= length
+            numbers_seen = 0
+            while i < n:
+                if numbers_seen > 0:
+                    if text[i] == "." and numbers_seen < 4:
+                        i += 1
+                    else:
+                        return False
+                if i >= n or text[i] not in _DIGITS:
+                    return False
+                value: int | None = None
+                while i < n and text[i] in _DIGITS:
+                    digit = int(text[i])
+                    if value is None:
+                        value = digit
+                    elif value == 0:
+                        return False
+                    else:
+                        value = value * 10 + digit
+                    if value > 255:
+                        return False
+                    i += 1
+                numbers_seen += 1
+                if numbers_seen in (2, 4):
+                    piece += 1
+            if numbers_seen != 4:
+                return False
+            break
+        if i < n and text[i] == ":":
+            i += 1
+            if i >= n:
+                return False
+        elif i < n:
+            return False
+        piece += 1
+    return compress is not None or piece == 8

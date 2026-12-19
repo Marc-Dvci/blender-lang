@@ -66,20 +66,24 @@ def _cartesian(ctx: DrawContext, p: dict[str, Any], kind: str) -> None:
     variant = str(p.get("variant") or ("grouped" if kind == "bar" else "linear"))
     if not series:
         return
+    groups = p.get("stackGroups") if kind == "bar" else None
     size = SIZE
     key = (
         kind,
         variant,
         tuple(labels),
         tuple((n, tuple(v)) for n, v in series),
+        repr(groups),
         size,
         charts.series_color(0),
     )
-    tiles = charts.icon_tiles(key, lambda: charts.cartesian(kind, labels, series, variant, size), size)
+    tiles = charts.icon_tiles(
+        key, lambda: charts.cartesian(kind, labels, series, variant, size, groups), size
+    )
     col = ctx.layout.column(align=True)
     charts.draw_tiles(col, tiles, ctx.width)
-    values = [v for _, vs in series for v in vs]
-    _axis(col, labels, p.get("yLabel"), p.get("xLabel"), max(values + [0.0]), min(values + [0.0]))
+    bottom, top = charts.value_range(kind, series, variant, groups)
+    _axis(col, labels, p.get("yLabel"), p.get("xLabel"), top, bottom)
     if len(series) > 1 or series[0][0]:
         _legend(ctx, col, [n for n, _ in series])
 

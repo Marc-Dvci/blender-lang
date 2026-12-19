@@ -6,7 +6,8 @@
 // `chunks` returns the streamed and batch results at the end; `frames` returns one result after
 // every chunk (what a renderer draws mid-stream) and the final one.
 // The summary follows spec/fixtures/1.0/README.md ("How the tree is summarized") and is the same one
-// tests/core/test_conformance.py computes, so the two implementations can be compared case by case.
+// tests/core/test_conformance.py computes, so the two implementations can be compared case by case. It
+// adds `dataSources`, the "where does this come from" view of the program.
 import fs from "node:fs";
 import * as z from "zod/v4";
 import {
@@ -14,6 +15,7 @@ import {
   createParser,
   createStore,
   createStreamingParser,
+  dataSources,
   defineComponent,
   evaluate,
   evaluateRoot,
@@ -111,6 +113,7 @@ function canonical(result) {
     orphans: [...new Set(result.meta.orphaned)].sort(),
     incomplete: result.meta.incomplete,
     state: json(result.stateDeclarations ?? {}),
+    sources: json(dataSources(result)) ?? null,
   };
 }
 

@@ -15,10 +15,12 @@ _KEYS = ("queries", "via", "state", "components")
 
 @dataclass(slots=True)
 class _Found:
-    queries: set[str] = field(default_factory=set)
-    via: set[str] = field(default_factory=set)
-    state: set[str] = field(default_factory=set)
-    components: set[str] = field(default_factory=set)
+    """Names in the order they were found, as a JavaScript Set keeps them (dicts with no values)."""
+
+    queries: dict[str, None] = field(default_factory=dict)
+    via: dict[str, None] = field(default_factory=dict)
+    state: dict[str, None] = field(default_factory=dict)
+    components: dict[str, None] = field(default_factory=dict)
     leads: bool = False
 
 
@@ -61,10 +63,10 @@ def _build(result: ParseResult) -> dict[str, Any] | None:
         return not node.get("fn") and node["name"] not in calls and node["name"] not in RESERVED_CALLS
 
     def is_action(node: ASTNode) -> bool:
+        if node["k"] != "Comp":
+            return False
         defn = calls.get(node["name"])
-        return node["k"] == "Comp" and (
-            node["name"] == "Action" or (defn is not None and defn.get("kind") == "action")
-        )
+        return node["name"] == "Action" or (defn is not None and defn.get("kind") == "action")
 
     def is_loop(node: ASTNode) -> bool:
         defn = calls.get(node["name"])
@@ -96,7 +98,7 @@ def _build(result: ParseResult) -> dict[str, Any] | None:
         out = _Found()
         target = statements.get(name)
         if target is not None and target["k"] == "Comp" and target["name"] == "Query":
-            out.queries.add(name)
+            out.queries[name] = None
             for arg in target["args"][:2]:
                 walk(arg, frozenset(), _NO_BINDINGS, out)
             out.leads = True
@@ -104,7 +106,7 @@ def _build(result: ParseResult) -> dict[str, Any] | None:
             # Another statement: a step of the formula, unless it only lists components.
             leads = walk(target, frozenset(), _NO_BINDINGS, out)
             if leads or not out.components:
-                out.via.add(name)
+                out.via[name] = None
         reached[name] = out
         return out
 
@@ -122,7 +124,7 @@ def _build(result: ParseResult) -> dict[str, Any] | None:
                 return
             if node["k"] == "Comp" and is_component(node):
                 if node.get("componentId"):
-                    out.components.add(node["componentId"])
+                    out.components[node["componentId"]] = None
                 skip(node)
                 return
             if node["k"] == "Comp" and is_loop(node):
@@ -135,12 +137,12 @@ def _build(result: ParseResult) -> dict[str, Any] | None:
                 skip(node)
                 return
             if node["k"] == "StateRef" and node["n"] in result["stateDeclarations"]:
-                out.state.add(node["n"])
+                out.state[node["n"]] = None
             if node["k"] != "Ref" or node["n"] in scope:
                 return
             # A component statement, or an alias of one, renders under the name written here.
             if node["n"] not in binds and renders(node["n"]):
-                out.components.add(node["n"])
+                out.components[node["n"]] = None
                 return
             binding = binds.get(node["n"])
             if binding is not None:

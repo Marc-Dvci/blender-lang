@@ -326,6 +326,18 @@ def validate(value: Any, rules: Any) -> str | None:
     return None if message is None else str(message)
 
 
+def slider_value_to_validate(value: Any, rules: Any) -> Any:
+    """The number of a slider's value that its rules check, as OpenUI's ``Slider`` (react-ui 0.20.4).
+
+    Rules are written for one number, so each number of the value is checked and the first that fails is
+    reported; with none failing, the first number stands for the value. ``[3, 12]`` with ``max: 10`` fails
+    on 12, and ``numeric`` accepts any slider that has a value.
+    """
+    if not isinstance(value, list):
+        return None
+    return next((v for v in value if validate(v, rules) is not None), value[0] if value else None)
+
+
 def needs_validation(action: Any) -> bool:
     """As OpenUI's Button: validate before ToAssistant, mutations and custom actions."""
     steps = action.get("steps") if isinstance(action, dict) else None

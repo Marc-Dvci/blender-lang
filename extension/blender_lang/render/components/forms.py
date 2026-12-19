@@ -28,9 +28,17 @@ def _is_date(text: str) -> bool:
     return True
 
 
-def _register(ctx: DrawContext, name: str, rules: Any, state: engine.StateField) -> None:
+def _register(
+    ctx: DrawContext, name: str, rules: Any, state: engine.StateField, per_number: bool = False
+) -> None:
+    """Register the field's rules for the form's submit. ``per_number`` checks each number of a slider."""
     if rules and not ctx.streaming:
-        ctx.answer.register_validator(ctx.form, name, rules, lambda: state.value)
+        if per_number:
+            ctx.answer.register_validator(
+                ctx.form, name, rules, lambda: engine.slider_value_to_validate(state.value, rules)
+            )
+        else:
+            ctx.answer.register_validator(ctx.form, name, rules, lambda: state.value)
 
 
 def _choices(
@@ -156,7 +164,7 @@ def slider(ctx: DrawContext, p: dict[str, Any]) -> None:
     default = p.get("defaultValue") if isinstance(p.get("defaultValue"), list) else [low]
     state = ctx.state(name, p.get("value"))
     engine.apply_default(ctx.answer, ctx.form, name, "slider", default)
-    _register(ctx, name, p.get("rules"), state)
+    _register(ctx, name, p.get("rules"), state, per_number=True)
     discrete = p.get("variant") == "discrete" and (step is None or float(step).is_integer())
     kind = "INT" if discrete else "FLOAT"
     col = ctx.layout.column(align=True)

@@ -18,6 +18,8 @@ import bpy
 import bpy.utils.previews
 import numpy as np
 
+from . import bars
+
 # Theme collection colour slots in the order series use them: blue, orange, green, violet, red,
 # yellow, pink, brown.
 SERIES_SLOTS = (4, 1, 3, 5, 0, 2, 6, 7)
@@ -152,10 +154,26 @@ def _frame(canvas: Canvas, w: int, h: int, pad: int) -> None:
         canvas.line(pad, y, w - pad, y, GRID, 1.0, 0.08)
 
 
+def value_range(
+    kind: str, series: list[tuple[str, list[float]]], variant: str, stack_groups: Any = None
+) -> tuple[float, float]:
+    """The lowest and highest value a cartesian chart shows, zero included. Columns count their stacks."""
+    if kind == "bar":
+        names = [name for name, _ in series]
+        return bars.domain([v for _, v in series], bars.slots(names, variant, stack_groups))
+    values = [x for _, v in series for x in v]
+    return min(values + [0.0]), max(values + [0.0])
+
+
 def cartesian(
-    kind: str, labels: list[Any], series: list[tuple[str, list[float]]], variant: str, size: tuple[int, int]
+    kind: str,
+    labels: list[Any],
+    series: list[tuple[str, list[float]]],
+    variant: str,
+    size: tuple[int, int],
+    stack_groups: Any = None,
 ) -> np.ndarray:
-    """Line, area or column chart."""
+    """Line, area or column chart. Columns share bars as ``bars.slots`` says."""
     w, h = size
     pad = 10
     canvas = Canvas(w, h)
@@ -163,13 +181,8 @@ def cartesian(
     n = max((len(v) for _, v in series), default=0)
     if n == 0:
         return canvas.pixels()
-    stacked = variant == "stacked"
-    if stacked and kind == "bar":
-        totals = [sum(v[i] if i < len(v) else 0 for _, v in series) for i in range(n)]
-        top = max(totals + [0.0])
-    else:
-        top = max([max(v) for _, v in series if v] + [0.0])
-    bottom = min([min(v) for _, v in series if v] + [0.0])
+    bar_slots = bars.slots([name for name, _ in series], variant, stack_groups) if kind == "bar" else []
+    bottom, top = value_range(kind, series, variant, stack_groups)
     span = (top - bottom) or 1.0
     plot_h = h - 2 * pad
 
@@ -179,18 +192,14 @@ def cartesian(
     zero = y_of(0.0)
     if kind == "bar":
         group = (w - 2 * pad) / n
-        count = 1 if stacked else len(series)
-        bar_w = group * 0.72 / count
+        bar_w = group * 0.72 / len(bar_slots)
+        width = bar_w if variant == "stacked" else bar_w * 0.9
         for i in range(n):
-            base = 0.0
-            for j, (_, values) in enumerate(series):
-                value = values[i] if i < len(values) else 0.0
-                x = pad + group * i + group * 0.14 + (0 if stacked else j * bar_w)
-                if stacked:
-                    canvas.rect(x, y_of(base + value), x + bar_w, y_of(base), series_color(j))
-                    base += value
-                else:
-                    canvas.rect(x, y_of(value), x + bar_w * 0.9, zero, series_color(j))
+            column = [values[i] if i < len(values) else 0.0 for _, values in series]
+            for slot_index, slot in enumerate(bar_slots):
+                x = pad + group * i + group * 0.14 + slot_index * bar_w
+                for j, start, end in bars.segments(column, slot):
+                    canvas.rect(x, y_of(end), x + width, y_of(start), series_color(j))
         return canvas.pixels()
     step = (w - 2 * pad) / max(1, n - 1)
     for j, (_, values) in enumerate(series):

@@ -19,7 +19,7 @@ from typing import Any
 
 from . import loop
 
-USER_AGENT = "blender-lang/1.3.0"
+USER_AGENT = "blender-lang/1.4.0"
 
 
 @dataclass(slots=True)

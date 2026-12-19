@@ -9,9 +9,9 @@ spec, the default library's prompt examples) is run through both implementations
 - cut at random points, as a model cut off mid-answer.
 
 Each result is reduced to the canonical summary of spec/fixtures/1.0/README.md (evaluated tree,
-errors, unresolved names, orphans, incomplete flag, state), once with the conformance test library
-and once with OpenUI's default component library. The reference side runs
-``tools/reference/canon.mjs`` on ``@openuidev/lang-core`` 1.3.0 with Node.
+errors, unresolved names, orphans, incomplete flag, state, and the program's data sources), once with
+the conformance test library and once with OpenUI's default component library. The reference side runs
+``tools/reference/canon.mjs`` on ``@openuidev/lang-core`` 1.3.1 with Node.
 """
 
 from __future__ import annotations
@@ -27,9 +27,11 @@ import pytest
 
 from openui_lang._js import UNDEFINED, is_nullish, js_string, json_parse, json_stringify
 from openui_lang.library import Library, LibraryDefinition, define_component
+from openui_lang.parser.data_sources import data_sources
 from openui_lang.parser.parser import create_parser, create_streaming_parser
 from openui_lang.runtime.evaluate_tree import EvalContext, evaluate_root
 from openui_lang.runtime.evaluator import EvaluationContext, RuntimeFunction, evaluate
+from openui_lang.runtime.mcp import McpToolError, extract_tool_result
 from openui_lang.runtime.store import create_store
 from openui_lang.schema import any_, mark_reactive, object_
 
@@ -187,6 +189,7 @@ class Canonical:
             "orphans": sorted(set(result["meta"]["orphaned"])),
             "incomplete": result["meta"]["incomplete"],
             "state": _json(result.get("stateDeclarations") or {}),
+            "sources": _json(data_sources(result)),
         }
 
     def run(self, case: dict[str, Any]) -> dict[str, Any]:
@@ -229,6 +232,7 @@ def same_result(py: dict[str, Any], ref: dict[str, Any]) -> bool:
         and py["orphans"] == ref["orphans"]
         and py["incomplete"] == ref["incomplete"]
         and strict_equal(py["state"], ref["state"])
+        and strict_equal(py["sources"], ref["sources"])
     )
 
 
@@ -290,3 +294,226 @@ def test_matches_reference_frame_by_frame(
         encoding="utf-8",
     )
     assert not mismatches, f"{len(mismatches)} of {len(cases)} cases differ:\n" + "\n".join(mismatches[:20])
+
+
+# ─── MCP tool results ───────────────────────────────────────────────────────
+
+TOOL_RESULTS: list[dict[str, Any]] = [
+    {"structuredContent": {"rows": [1, 2]}},
+    {"structuredContent": {"rows": []}, "content": [{"type": "text", "text": "ignored"}]},
+    {"structuredContent": None, "content": [{"type": "text", "text": '{"a": 1}'}]},
+    {"structuredContent": 0},
+    {"structuredContent": False},
+    {"structuredContent": ""},
+    {"content": [{"type": "text", "text": "[1, 2"}, {"type": "text", "text": ", 3]"}]},
+    {"content": [{"type": "text", "text": "plain words"}]},
+    {"content": [{"type": "image", "data": "..."}, {"type": "text", "text": "42"}]},
+    {"content": [{"type": "text"}]},
+    {"content": [{"type": "text", "text": None}, {"type": "text", "text": "1"}]},
+    {"content": [{"type": "text", "text": 0}]},
+    {"content": [{"type": "text", "text": False}, {"type": "text", "text": "x"}]},
+    {"content": [{"type": "text", "text": "NaN"}]},
+    {"content": [{"type": "text", "text": " 7 "}]},
+    {"content": [{"type": "text", "text": "1e400"}]},
+    {"content": [{"type": "text", "text": '"\\ud800"'}]},
+    {"content": []},
+    {},
+    {
+        "isError": True,
+        "content": [{"type": "text", "text": "quota spent"}, {"type": "text", "text": "retry"}],
+    },
+    {"isError": True, "content": [{"type": "image"}]},
+    {"isError": True},
+    {"isError": True, "content": [{"type": "text"}, {"type": "text", "text": "second"}]},
+    {"isError": [], "content": [{"type": "text", "text": "an empty list is true"}]},
+    {"isError": {}, "content": [{"type": "text", "text": "so is an object"}]},
+    {"isError": 0, "content": [{"type": "text", "text": "5"}]},
+    {"isError": "", "structuredContent": {"ok": True}},
+    {"isError": "yes", "content": [{"type": "text", "text": "a string is true"}]},
+]
+
+
+def test_tool_results_match_reference(tmp_path: Path) -> None:
+    node = shutil.which("node")
+    if node is None or not (ROOT / "tools" / "reference" / "node_modules").exists():
+        pytest.skip("needs Node and `npm install` in tools/reference")
+    rng = random.Random(SEED)
+    pieces = [
+        '{"a":',
+        " 1}",
+        "[",
+        "]",
+        '"x"',
+        "true",
+        "null",
+        "1.5e3",
+        " ",
+        "oops",
+        ",",
+        "-0",
+        "{}",
+        "\\u00e9",
+    ]
+    results = TOOL_RESULTS + [
+        {"content": [{"type": "text", "text": "".join(rng.choices(pieces, k=rng.randint(1, 5)))}]}
+        for _ in range(400)
+    ]
+    path = tmp_path / "results.json"
+    path.write_text(json.dumps(results), encoding="utf-8")
+    done = subprocess.run(
+        [node, str(ROOT / "tools" / "reference" / "tool_results.mjs"), str(path)],
+        check=True,
+        capture_output=True,
+    )
+    reference = json.loads(done.stdout.decode("utf-8"))
+    mismatches = []
+    for result, theirs in zip(results, reference, strict=True):
+        try:
+            ours: dict[str, Any] = {"value": _json(extract_tool_result(result))}
+        except McpToolError as error:
+            ours = {"error": str(error)}
+        if not strict_equal(ours, theirs):
+            mismatches.append(f"{json.dumps(result)[:100]}: ours {ours} | reference {theirs}")
+    assert not mismatches, "\n".join(mismatches)
+
+
+# ─── built-in functions ─────────────────────────────────────────────────────
+
+SCALARS: list[Any] = [0, 1, 2, 3, -1, 2.5, -0.5, 0.1, 10, 100, 1.005, 12.345]
+SCALARS += [
+    "10",
+    " 3 ",
+    "9",
+    "abc",
+    "",
+    "0x1F",
+    "2.5",
+    "b",
+    "B",
+    "a",
+    "é",
+    "Z",
+    "_x",
+    ".y",
+    "Cube.001",
+    "Cube_low",
+]
+SCALARS += [True, False, None]
+FIELDS = ["n", "s", "o.v", "o", "", "missing", "o.v.w"]
+OPERATORS = ["==", "!=", ">", "<", ">=", "<=", "contains", "~", None]
+
+
+def literal(value: Any) -> str:
+    """A value written in OpenUI Lang."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
+        return js_string(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, list):
+        return "[" + ", ".join(literal(v) for v in value) + "]"
+    return "{" + ", ".join(f"{k}: {literal(v)}" for k, v in value.items()) + "}"
+
+
+def builtin_programs() -> list[dict[str, Any]]:
+    """Programs whose state defaults call every built-in function on mixed data; the parser evaluates
+    each default once with the built-ins (spec section 3.1), and the summary compares the results."""
+    rng = random.Random(SEED + 1)
+
+    def scalar() -> Any:
+        return rng.choice(SCALARS)
+
+    def row() -> dict[str, Any]:
+        out: dict[str, Any] = {"n": scalar(), "s": scalar()}
+        if rng.random() < 0.7:
+            out["o"] = {"v": scalar()} if rng.random() < 0.8 else scalar()
+        return out
+
+    def opt(values: list[Any]) -> str:
+        value = rng.choice(values)
+        return "" if value is None and rng.random() < 0.5 else f", {literal(value)}"
+
+    calls = [
+        lambda: f"@Count({rng.choice(['$d', '$v', '[]', '3', '$d.n'])})",
+        lambda: f"@{rng.choice(['First', 'Last'])}({rng.choice(['$d', '$v', '[]', '$d.s', 'null'])})",
+        lambda: (
+            f"@{rng.choice(['Sum', 'Avg', 'Min', 'Max'])}({rng.choice(['$v', '$d.n', '$d.o.v', '[]', '5'])})"
+        ),
+        lambda: f"@Filter($d, {literal(rng.choice(FIELDS))}{opt(OPERATORS)}, {literal(scalar())})",
+        lambda: f'@Filter($v, "", {literal(rng.choice(OPERATORS))}, {literal(scalar())})',
+        lambda: (
+            f"@Sort({rng.choice(['$d', '$v', '$d.s'])}, {literal(rng.choice(FIELDS))}{opt(['asc', 'desc', 'x', None])})"
+        ),
+        lambda: (
+            f"@Round({rng.choice(['$v', '$d.n', literal(scalar())])}{opt([0, 1, 2, -1, '2', None, 2.5])})"
+        ),
+        lambda: f"@{rng.choice(['Abs', 'Floor', 'Ceil'])}({rng.choice(['$v', '$d.n', literal(scalar())])})",
+        lambda: (
+            f"@Count(@Filter($d, {literal(rng.choice(FIELDS))}, {literal(rng.choice(OPERATORS))}, {literal(scalar())}))"
+        ),
+        lambda: f'@Sum(@Sort($d, "n"{opt(["desc", None])}).n)',
+        lambda: f"@First(@Sort($d, {literal(rng.choice(FIELDS))})).s",
+        # @Each (spec section 3.5, which has no fixture): a non-array, shadowing, nesting.
+        lambda: (
+            f'@Each({rng.choice(["$d", "$v", "[]", "3", "null"])}, "x", {rng.choice(["x", "x.n", "x.o.v"])})'
+        ),
+        lambda: f'@Each($d, "x", @Sum([x.n, {rng.choice(["x.o.v", "1", "y"])}]))',
+        lambda: f'@Each({rng.choice(["$v", "$d"])}, "x", @Each($d, "{rng.choice(["x", "z"])}", x.s))',
+        lambda: f'@Count(@Each($d, r, @Filter($v, "", {literal(rng.choice(OPERATORS))}, r.n)))',
+    ]
+    programs = []
+    for index in range(300):
+        lines = [
+            f"$d = {literal([row() for _ in range(rng.randint(0, 6))])}",
+            f"$v = {literal([scalar() for _ in range(rng.randint(0, 6))])}",
+        ]
+        lines += [f"$r{i} = {rng.choice(calls)()}" for i in range(8)]
+        lines += ["y = 4", "x = 5", "root = Stack([])"]  # `x` is shadowed inside the loops
+        programs.append({"id": f"builtins:{index}", "program": "\n".join(lines) + "\n"})
+    return programs
+
+
+def test_builtins_match_reference(tmp_path: Path) -> None:
+    node = shutil.which("node")
+    if node is None or not (ROOT / "tools" / "reference" / "node_modules").exists():
+        pytest.skip("needs Node and `npm install` in tools/reference")
+    spec_path = LIBRARIES["fixtures"]
+    programs = builtin_programs()
+    cases_path, out_path = tmp_path / "cases.json", tmp_path / "reference.json"
+    cases_path.write_text(json.dumps(programs, ensure_ascii=False), encoding="utf-8")
+    subprocess.run(
+        [
+            node,
+            str(ROOT / "tools" / "reference" / "canon.mjs"),
+            str(spec_path),
+            str(cases_path),
+            str(out_path),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    reference = json.loads(out_path.read_text(encoding="utf-8"))
+    canonical = Canonical(json.loads(spec_path.read_text(encoding="utf-8")))
+    mismatches, calls = [], 0
+    for case in programs:
+        ours, theirs = canonical.run(case), reference[case["id"]]
+        calls += sum(1 for key in theirs.get("state", {}) if key.startswith("$r"))
+        if not same_result(ours, theirs):
+            names = [
+                k
+                for k in theirs.get("state", {})
+                if not strict_equal(ours.get("state", {}).get(k), theirs["state"][k])
+            ]
+            mismatches.append(
+                f"{case['id']} {names}: ours {[ours.get('state', {}).get(k) for k in names]} | reference {[theirs['state'][k] for k in names]}"
+            )
+    report = ROOT / "tests" / "differential" / "report-builtins.json"
+    report.write_text(
+        json.dumps({"programs": len(programs), "calls": calls, "mismatches": len(mismatches)}, indent=1)
+        + "\n",
+        encoding="utf-8",
+    )
+    assert not mismatches, "\n".join(mismatches[:20])

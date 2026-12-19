@@ -16,7 +16,7 @@ the edit adds it to the answer and to the pinned controls. The [pinned panel](do
 OpenUI Lang program, written from the answer and drawn by the same renderer. The loop shows the installed extension in
 Blender 5.2; a script moves the sliders.
 
-[**Download the Blender extension**](https://github.com/Marc-Dvci/blender-lang/releases/download/v1.3.0/blender_lang-1.3.0.zip) · [Try the studio offline](#run-it) · [For judges](#for-judges) · [How it works](#how-it-works) · [Evidence](#evidence) ·
+[**Download the Blender extension**](https://github.com/Marc-Dvci/blender-lang/releases/download/v1.4.0/blender_lang-1.4.0.zip) · [Try the studio offline](#run-it) · [For judges](#for-judges) · [How it works](#how-it-works) · [Evidence](#evidence) ·
 [Components](#every-component-drawn-in-blender) · [Safety](#what-an-answer-can-and-cannot-do) · [Developer guide](docs/adoption.md)
 
 <p align="center">
@@ -27,8 +27,8 @@ Blender 5.2; a script moves the sliders.
 | | |
 |---|---|
 | Track | Renderer (Firestarter) for the native Blender Python API |
-| Built with | OpenUI Lang 1.1, a Python port of `@openuidev/lang-core` 1.3.0, Blender's Python API (`bpy`) |
-| Spec coverage | 59/59 program and 12/12 interaction conformance cases; all 82 components of OpenUI's default library, plus 6 Blender ones |
+| Built with | OpenUI Lang 1.1, a Python port of `@openuidev/lang-core` 1.3.1, OpenUI's default library from `@openuidev/react-ui` 0.20.7, Blender's Python API (`bpy`) |
+| Spec coverage | 59/59 program and 12/12 interaction conformance cases; every section of the spec mapped to its code and tests in [spec coverage](docs/spec-coverage.md); all 82 components of OpenUI's default library, plus 6 Blender ones |
 | Streaming | In the recorded glaze answer, Roughness works 0.7 s after the first token, with 1.9 s of the answer still to come ([the check that sets it](tests/blender/factory.py)). Parsing, evaluating and drawing one streamed chunk takes 4.32 ms at the median on Blender 4.2 and 4.38 ms on 5.2 ([timing report](tests/blender/streaming-report.json)) |
 | Runs on | Blender 4.2 LTS and later; in-Blender tests on 4.2.23 LTS and 5.2.1 LTS, in CI on Linux and in local runs on Windows; pure Python, nothing to install beyond Blender |
 
@@ -42,9 +42,9 @@ Blender 5.2; a script moves the sliders.
 
 | Criterion | Where to look |
 |---|---|
-| **Spec coverage** | [`src/openui_lang`](src/openui_lang): the language core, ported module by module, passes the official fixtures unchanged ([`test_conformance.py`](tests/core/test_conformance.py), [`test_conformance_interactions.py`](tests/core/test_conformance_interactions.py)) and matches the TypeScript reference after every chunk on 978 cases ([`tests/differential`](tests/differential/test_reference_parity.py)). All 88 components draw in Blender's own UI: [`render/components`](extension/blender_lang/render/components), checked by [`test_every_library_component_has_a_native_draw_function`](tests/blender/test_extension.py) |
+| **Spec coverage** | [**Spec coverage, section by section**](docs/spec-coverage.md): every section of OpenUI Lang 1.1 and every item of its client checklist, with the code that implements it and the tests that check it. [`src/openui_lang`](src/openui_lang), the language core ported module by module, passes the official fixtures unchanged ([`test_conformance.py`](tests/core/test_conformance.py), [`test_conformance_interactions.py`](tests/core/test_conformance_interactions.py)) and matches the TypeScript reference after every chunk on 978 cases, data sources included ([`tests/differential`](tests/differential/test_reference_parity.py)). The JavaScript rules the spec takes as given (number printing, coercion, equality, `url`, `pattern`, `localeCompare`) match Node on 59,183 values and 24,100 string pairs ([`test_js_semantics.py`](tests/differential/test_js_semantics.py)), and every built-in, `@Each` included, matches lang-core on 2,400 calls. All 88 components draw in Blender's own UI: [`render/components`](extension/blender_lang/render/components), checked by [`test_every_library_component_has_a_native_draw_function`](tests/blender/test_extension.py), with `BarChart` stack groups and range `Slider` rules as in react-ui 0.20.7 |
 | **Streaming quality** | Immediate mode on both sides: the streaming parser keeps completed statements and re-parses only the one still arriving, and [`render/draw.py`](extension/blender_lang/render/draw.py) builds the panel from the latest tree on every redraw Blender makes, so no widget tree is diffed and no widget goes stale. The network runs on a thread ([`llm.py`](extension/blender_lang/llm.py)), OpenUI's async runtime on an asyncio loop stepped from `bpy.app.timers` ([`loop.py`](extension/blender_lang/loop.py)); the chunks that arrive within one step (1/60 s) are evaluated together, then the sidebar is redrawn. Fields, sliders and scene properties work while the answer streams, and what the user sets survives every re-parse ([`render/fields.py`](extension/blender_lang/render/fields.py), [`test_a_field_works_while_the_answer_streams_and_keeps_its_value`](tests/blender/test_extension.py)); buttons that run an action plan wait for the whole answer, since a plan can name statements still to come |
-| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), runs the language core for the panel (library, prompt, runtime, state and actions); what only Blender can check about an answer is in [`checks.py`](extension/blender_lang/checks.py). The core is type-checked by mypy in strict mode ([`pyproject.toml`](pyproject.toml)), everything is linted and formatted with ruff, and CI runs 392 tests (376 core and conformance, 14 for the Monid client, 2 differential) and 59 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
+| **The code** | A standard Blender extension ([`blender_manifest.toml`](extension/blender_lang/blender_manifest.toml)) built from Blender's own idioms: `Panel`, `Operator`, `PropertyGroup`, `AddonPreferences`, `UILayout`. One adapter, [`engine.py`](extension/blender_lang/engine.py), runs the language core for the panel (library, prompt, runtime, state and actions); what only Blender can check about an answer is in [`checks.py`](extension/blender_lang/checks.py). The core is type-checked by mypy in strict mode ([`pyproject.toml`](pyproject.toml)), everything is linted and formatted with ruff, and CI runs 471 tests (430 core and conformance, 28 for the extension's Python modules, 13 differential) with 91 % line and branch coverage of the language core, and 63 in-Blender tests on Blender 4.2 and 5.2 ([`ci.yml`](.github/workflows/ci.yml)) |
 
 ## Ask for something the scene does not have
 
@@ -180,10 +180,14 @@ real YYYY-MM-DD day, `SwitchGroup` draws as check boxes, and `Modal` as a box in
 | Measure | Result | Reproduce |
 |---|---|---|
 | Official conformance fixtures: `spec/fixtures/1.0` of thesysdev/openui at commit `ac5a1fb` (9 Dec 2026), byte-identical to upstream with its numbering gaps; the language spec (version 1.1) names this suite as the one a client passes | 59/59 program cases (58 with an expected result, 1 validation case), 12/12 interaction cases (the 12 `interactions.json` files: 9 action and 3 state fixtures) | `pytest tests/core/test_conformance.py tests/core/test_conformance_interactions.py` |
-| lang-core's own tests, ported | 376 tests in `tests/core` pass: the conformance cases, 7/7 prompt-parity files and every lang-core unit test in scope | `pytest tests/core` |
-| Differential test against `@openuidev/lang-core` (Node) | 163 programs from the fixtures, docs and spec, each run whole, streamed in random chunks, and cut off mid-statement: 978 cases; 6,536 frames compared after every chunk; 0 mismatches, with both the fixture library and the default library | `npm ci --prefix tools/reference && pytest tests/differential` ([report](tests/differential/report-default.json)) |
-| In-Blender tests | 59 pass on Blender 4.2.23 LTS and 5.2.1 LTS | `python scripts/blender_tests.py --blender <path to blender>` |
-| Monid client | 14 tests against a local server that answers with the schemas and prices of real makers: the cheapest valid request, its exact price, a run followed to its file, Stop, a refused key | `pytest tests/extension` |
+| lang-core's own tests, ported | 430 tests in `tests/core` pass: the conformance cases, 7/7 prompt-parity files, every lang-core unit test in scope, the JavaScript rules ([`test_js_rules.py`](tests/core/test_js_rules.py)) and exact tool names ([`test_tool_names.py`](tests/core/test_tool_names.py)) | `pytest tests/core` |
+| Differential test against `@openuidev/lang-core` (Node) | 163 programs from the fixtures, docs and spec, each run whole, streamed in random chunks, and cut off mid-statement: 978 cases; 6,536 frames compared after every chunk, with the program's data sources; 0 mismatches, with both the fixture library and the default library. 428 MCP tool results read as lang-core reads them | `npm ci --prefix tools/reference && pytest tests/differential` ([report](tests/differential/report-default.json)) |
+| Built-in functions against lang-core | 300 generated programs, 2,400 calls of every built-in, 842 of them `@Each`; 0 mismatches | `pytest tests/differential/test_reference_parity.py` ([report](tests/differential/report-builtins.json)) |
+| JavaScript rules against Node 24.13.1 | 59,183 generated values over 14 rules (number printing and parsing, `==`, `===`, `Object.is`, truthiness, `String()`, `JSON.stringify`, `Math.round`, `toFixed`, trim, `url` as the WHATWG URL parser, `pattern` as JavaScript regular expressions) and 24,100 string pairs for `localeCompare`; 0 mismatches | `pytest tests/differential/test_js_semantics.py` ([report](tests/differential/report-js-semantics.json)) |
+| In-Blender tests | 63 pass on Blender 4.2.23 LTS and 5.2.1 LTS | `python scripts/blender_tests.py --blender <path to blender>` |
+| Monid client | 14 tests against a local server that answers with the schemas and prices of real makers: the cheapest valid request, its exact price, a run followed to its file, Stop, a refused key | `pytest tests/extension/test_monid.py` |
+| OpenUI's default library, react-ui 0.20.7 | The system prompt the port writes for it is byte-identical to the one the reference writes; `BarChart` stack groups pass OpenUI's own cases | `pytest tests/extension/test_default_library.py tests/extension/test_bars.py` |
+| Coverage of the language core | 91 % of lines and branches; CI fails below 88 % and prints the table per module | `pytest --cov` |
 | Native interactions | All 12 official cases run through Blender field properties and the action operator with the fixture library. Tests record layout calls and intercept outgoing events and tools | [Interaction test](tests/blender/test_extension.py) |
 | Streaming cost | 385 updates of 23 characters each, including the final shorter chunk. Background Blender on Windows measures parsing, evaluation and recorded layout calls | [Median and p95 for each build](tests/blender/streaming-report.json) |
 
@@ -225,6 +229,10 @@ sliders as single numbers; its recording includes the edit-mode repair that rewr
 | Answers never reach file paths or file-writing operator options, and open and load only web links | `test_answers_cannot_reach_file_paths`, `test_an_answer_opens_only_web_links`, `test_images_load_only_from_web_links` |
 | Stop drops the text still on its way and keeps the stopped answer out of the conversation; Stop and Clear end a recorded answer too; a failed answer stays out of the conversation | `test_stop_drops_the_text_still_on_its_way_and_keeps_the_answer_out_of_the_history`, `test_stop_and_clear_also_end_a_recorded_answer`, `test_a_failed_answer_stays_out_of_the_conversation` |
 | A date field flags any value that is not a real calendar day | `test_a_date_field_accepts_only_real_calendar_days` |
+| A range slider checks its rules on each of its numbers | `test_a_range_slider_is_checked_number_by_number` |
+| Bar chart series with one stack ID share a bar | `test_series_with_one_stack_id_share_a_bar` |
+| A component that throws shows its error in place and the rest of the panel draws | `test_a_component_that_throws_shows_its_error_and_the_rest_still_draws` |
+| A component with no draw function is named in the panel | `test_a_component_with_no_draw_function_is_named_not_left_blank` |
 | An action the panel does not run is named in the panel | `test_an_action_blender_lang_does_not_run_is_shown_not_dropped` |
 | A problem counts as fixed only when the fresh check no longer finds it | `test_the_panel_counts_a_problem_as_fixed_only_when_the_fresh_check_no_longer_finds_it` |
 | The loop wakes at once for ready work and on time for a timer | `test_the_loop_wakes_at_once_for_ready_work_and_on_time_for_a_timer` |
@@ -233,7 +241,7 @@ sliders as single numbers; its recording includes the edit-mode repair that rewr
 
 ## Run it
 
-**Install** the [1.3.0 extension zip](https://github.com/Marc-Dvci/blender-lang/releases/download/v1.3.0/blender_lang-1.3.0.zip)
+**Install** the [1.4.0 extension zip](https://github.com/Marc-Dvci/blender-lang/releases/download/v1.4.0/blender_lang-1.4.0.zip)
 with **Edit › Preferences › Get Extensions › ▾ › Install from Disk**, in Blender 4.2 or later.
 Press <kbd>N</kbd> in the 3D Viewport and open **OpenUI**.
 
@@ -256,7 +264,7 @@ To build the zip yourself instead of downloading it, create the environment firs
 python -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
-python scripts/build_extension.py --blender /path/to/blender   # writes dist/blender_lang-1.3.0.zip
+python scripts/build_extension.py --blender /path/to/blender   # writes dist/blender_lang-1.4.0.zip
 ```
 
 On Windows, put the Blender path in quotes, for example `--blender "C:\Program Files\Blender Foundation\Blender 4.2\blender.exe"`.
@@ -274,15 +282,15 @@ The extension asks for network access (to reach the model), files (to save and r
 [app.monid.ai](https://app.monid.ai) (or the `MONID_API_KEY` environment variable) and the most one run may cost. Then ask
 for something the scene does not have.
 
-**Develop** (Python 3.11 or later; Node 22 for the differential test):
+**Develop** (Python 3.11 or later; Node 24 for the differential tests):
 
 ```bash
 python -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 npm ci --prefix tools/reference   # the TypeScript reference, for the differential test
-pytest                          # core, conformance and differential tests
-python scripts/build_extension.py --blender /path/to/blender   # dist/blender_lang-1.3.0.zip
+pytest --cov                    # core, conformance and differential tests, with coverage
+python scripts/build_extension.py --blender /path/to/blender   # dist/blender_lang-1.4.0.zip
 python scripts/blender_tests.py --blender /path/to/blender
 ```
 
@@ -293,7 +301,7 @@ src/openui_lang/        the language core: parser, evaluator, runtime, prompt (n
 extension/blender_lang/ the Blender extension: engine adapter, render/, scene/, ui/, recorded examples
 tests/core/             ported lang-core tests and the official conformance suites
 tests/differential/     the same programs through Python and the TypeScript reference, frame by frame
-tests/extension/        tests of the Monid client against a local server
+tests/extension/        tests of the extension's Python modules: the Monid client, bar stacks, the default library
 tests/blender/          tests that run inside Blender on the installed extension
 tools/reference/        Node scripts that produce the reference results
 ```

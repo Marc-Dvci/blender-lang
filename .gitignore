@@ -12,6 +12,7 @@ build/
 *.blend1
 .coverage
 coverage.xml
+coverage.json
 .env
 .blender-user/
 extension/blender_lang/wheels/

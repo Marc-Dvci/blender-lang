@@ -1,0 +1,29 @@
+{
+ "collation": {
+  "cases": 24100,
+  "by_rule": {
+   "localeCompare": 24100
+  },
+  "mismatches": 0
+ },
+ "ecma262": {
+  "cases": 59183,
+  "by_rule": {
+   "looseEquals": 4000,
+   "numberToString": 3000,
+   "objectIs": 4000,
+   "parseFloat": 3000,
+   "regexTest": 2520,
+   "round": 2000,
+   "strictEquals": 4000,
+   "string": 4000,
+   "stringToNumber": 3000,
+   "stringify": 1000,
+   "toFixed": 1663,
+   "trim": 3000,
+   "truthy": 4000,
+   "urlValid": 20000
+  },
+  "mismatches": 0
+ }
+}

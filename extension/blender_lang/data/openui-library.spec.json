@@ -58,7 +58,7 @@
    "description": "Spreadsheet-like table whose cells the user can edit inline (text, number, url, date, select columns); edits are saved back as a form field"
   },
   "BarChart": {
-   "signature": "BarChart(labels: string[], series: Series[], variant?: \"grouped\" | \"stacked\", xLabel?: string, yLabel?: string, height?: number)",
+   "signature": "BarChart(labels: string[], series: Series[], variant?: \"grouped\" | \"stacked\", xLabel?: string, yLabel?: string, height?: number, stackGroups?: Record<string, string>)",
    "description": "Vertical bars; use for comparing values across categories with one or more series"
   },
   "LineChart": {
@@ -1549,6 +1549,15 @@
      },
      "height": {
       "type": "number"
+     },
+     "stackGroups": {
+      "type": "object",
+      "propertyNames": {
+       "type": "string"
+      },
+      "additionalProperties": {
+       "type": "string"
+      }
      }
     },
     "required": [
